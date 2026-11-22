@@ -116,7 +116,9 @@ window, setting, shortcut, dock and the top bar back the way they were.
   connect. When AirPods don't report battery over EarPort's link, Notchboard
   reads their Bluetooth LE broadcast instead (10% steps).
 - **Battery line.** A hairline along the bottom shows laptop charge: white,
-  green on power, red when low.
+  green on power, red when low. Plugging in briefly reveals the power island,
+  even when hidden, with a green glow and a battery that fills to the current
+  charge.
 
 <p>
 <img alt="The expanded corner island: battery, the playing song with playback controls, and Lock, Sleep, Restart and Shut Down" src="docs/assets/power-menu.png" width="345">

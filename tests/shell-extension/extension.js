@@ -343,6 +343,34 @@ export default class GridTest extends Extension {
         await wait(900);
         check(sessionSignals.join() === 'Canceled,Closed' && !power.confirming && !power.notch.visible,
             'Dismissing the confirmation cancels the restart and the island hides again');
+        // Plugging in plays the charge on the corner island, even while hidden.
+        // Synthetic readings only: the machine's own battery mustn't interleave.
+        desktop.battery._proxy?.disconnectObject(desktop.battery);
+        const reading = (percentage, state) => ({percentage, state, timeToEmpty: 0, timeToFull: 0});
+        desktop.battery.setReading(reading(40, 2));
+        await wait(100);
+        check(!power.notch.visible && !power._charge.visible, 'Running on battery leaves the hidden islands alone');
+        desktop.battery.setReading(reading(41, 1));
+        await wait(400);
+        desktop.battery.setReading(reading(41, 2));
+        await wait(900);
+        check(!power.notch.visible && !power._charge.visible && !power._chargeId,
+            'Unplugging cuts a charge short and tucks the island away');
+        desktop.battery.setReading(reading(41, 1));
+        await wait(1100);
+        check(power.notch.visible && power.revealed && !desktop.revealed && power._charge.visible &&
+            !power._compact.visible && power._chargeState.text === 'Charging' && power._chargePercent.text === '41%' &&
+            power.notch.has_style_class_name('charged'),
+        `Plugging in brings the hidden corner island out with the charge: ${power._chargeState.text} ${power._chargePercent.text}`);
+        await capture('power-charge');
+        const playing = power._chargeId;
+        desktop.battery.setReading(reading(41, 0));
+        desktop.battery.setReading(reading(41, 1));
+        check(power._chargeId === playing && power._chargeState.text === 'Charging',
+            'A blip of an unknown state neither replays nor relabels the charge');
+        await wait(2700);
+        check(!power.notch.visible && !power.revealed && power._compact.visible && !power._charge.visible &&
+            !power.notch.has_style_class_name('charged'), 'The charge settles into the pill and the island tucks away');
         desktop.toggleNotch();
         await wait(500);
         check(power.notch.visible && power.revealed && power.notch.translation_y === 0,
@@ -1125,7 +1153,8 @@ export default class GridTest extends Extension {
             const original = extension.dir.get_child('releases').get_child(originalManifest.revision);
             for (const file of ['runtime.js', 'desktop.js', 'bell.js', 'codes.js', 'codePrompt.js', 'airpods.js', 'battery.js', 'power.js', 'spotlight.js', 'search.js', 'grid.js', 'stylesheet.css', 'metadata.json',
                 'schemas/org.gnome.shell.extensions.notchboard.gschema.xml', 'schemas/gschemas.compiled',
-                'icons/notchboard-bell-symbolic.svg', 'icons/notchboard-bell-muted-symbolic.svg'])
+                'icons/notchboard-bell-symbolic.svg', 'icons/notchboard-bell-muted-symbolic.svg',
+                'icons/notchboard-bolt-symbolic.svg'])
                 original.get_child(file).copy(dir.get_child(file), Gio.FileCopyFlags.NONE, null, null);
             const append = (file, text) => {
                 const target = dir.get_child(file);

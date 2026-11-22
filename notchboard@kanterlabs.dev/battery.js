@@ -11,7 +11,7 @@ const INTERFACE = `<node><interface name="org.freedesktop.UPower.Device">
   <property name="TimeToFull" type="x" access="read"/>
 </interface></node>`;
 // UPower device states and the battery device type.
-const CHARGING = 1, FULL = 4, PENDING_CHARGE = 5;
+const UNKNOWN = 0, CHARGING = 1, FULL = 4, PENDING_CHARGE = 5;
 const BATTERY = 2;
 const LOW = 20;
 
@@ -73,13 +73,27 @@ export class BatteryLine {
             return;
         const percent = Math.round(reading.percentage);
         const powered = [CHARGING, FULL, PENDING_CHARGE].includes(reading.state);
+        // Plugging in or out, between known readings. Unknown states, which
+        // some batteries report for a moment, change nothing.
+        let change = '';
+        if (reading.state !== UNKNOWN) {
+            if (this._powered !== undefined && powered !== this._powered)
+                change = powered ? 'plugged' : 'unplugged';
+            this._powered = powered;
+        }
         this.fill.set_style_class_name(`notchboard-battery-fill${powered ? ' charging' : percent <= LOW ? ' low' : ''}`);
         const time = reading.state === CHARGING && reading.timeToFull > 0 ? ` · ${duration(reading.timeToFull)} to full`
             : !powered && reading.timeToEmpty > 0 ? ` · ${duration(reading.timeToEmpty)} left` : '';
-        this.label.text = `${powered && reading.state !== CHARGING ? 'Plugged in' : reading.state === CHARGING
-            ? 'Charging' : 'Battery'} ${percent}%${time}`;
+        this.label.text = `${this.status()} ${percent}%${time}`;
         this.track.accessible_name = this.label.text;
         this._layout();
+        this._desktop.power?.batteryChanged(change);
+    }
+
+    // What the power supply is doing, in a word or two.
+    status() {
+        const state = this.reading?.state;
+        return state === CHARGING ? 'Charging' : [FULL, PENDING_CHARGE].includes(state) ? 'Plugged in' : 'Battery';
     }
 
     _layout() {

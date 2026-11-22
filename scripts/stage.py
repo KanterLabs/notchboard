@@ -11,7 +11,8 @@ import tempfile
 
 FILES = ('runtime.js', 'desktop.js', 'bell.js', 'codes.js', 'codePrompt.js', 'airpods.js', 'battery.js', 'power.js', 'spotlight.js', 'search.js', 'grid.js', 'stylesheet.css', 'metadata.json',
          'schemas/org.gnome.shell.extensions.notchboard.gschema.xml',
-         'icons/notchboard-bell-symbolic.svg', 'icons/notchboard-bell-muted-symbolic.svg')
+         'icons/notchboard-bell-symbolic.svg', 'icons/notchboard-bell-muted-symbolic.svg',
+         'icons/notchboard-bolt-symbolic.svg')
 
 
 def stage(source: Path, destination: Path):
