@@ -153,6 +153,7 @@ gsettings --schemadir $schemas list-recursively org.gnome.shell.extensions.notch
 | `notch-hidden` | `false` | Hide both islands until the pointer touches their edge |
 | `hosted-indicator` | `'ai-usage@laptopconfig'` | Panel indicator shown in the notch, by status-area key; empty for none |
 | `grid-*` | see [Shortcuts](#shortcuts) | Keybindings |
+| `extensions` | `[]` | Enabled out-of-process widget providers, in chip order. See the [extension guide](docs/EXTENSIONS.md). |
 
 <a id="how-it-works"></a>
 

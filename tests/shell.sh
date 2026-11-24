@@ -70,10 +70,10 @@ dbus-run-session -- bash -c '
     fi
     python3 -c '\''import json,os; from gi.repository import Gio; s=Gio.Settings.new("org.gnome.desktop.wm.keybindings"); json.dump({k:s.get_user_value(k).print_(True) if s.get_user_value(k) is not None else None for k in s.props.settings_schema.list_keys()},open(os.environ["NOTCHBOARD_TEST_DIR"]+"/bindings-before.json","w"))'\''
     export WAYLAND_DISPLAY=grid-test-0
-    gnome-shell --headless --wayland --no-x11 --virtual-monitor "$NOTCHBOARD_TEST_MONITOR" --wayland-display grid-test-0 > "$NOTCHBOARD_TEST_DIR/shell.log" 2>&1 &
+    gnome-shell --force-animations --headless --wayland --no-x11 --virtual-monitor "$NOTCHBOARD_TEST_MONITOR" --wayland-display grid-test-0 > "$NOTCHBOARD_TEST_DIR/shell.log" 2>&1 &
     shell_pid=$!
     trap '\''kill "$shell_pid" 2>/dev/null || true; wait "$shell_pid" 2>/dev/null || true'\'' EXIT
-    for ((attempt=0; attempt<120; attempt++)); do
+    for ((attempt=0; attempt<240; attempt++)); do
         if [[ -s "$NOTCHBOARD_TEST_DIR/result.json" ]]; then
             cat "$NOTCHBOARD_TEST_DIR/result.json"
             python3 -c '\''import json,os; r=json.load(open(os.environ["NOTCHBOARD_TEST_DIR"]+"/result.json")); raise SystemExit(0 if r["passed"] else 1)'\''

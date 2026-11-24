@@ -65,6 +65,8 @@ export class CodePrompt {
             !Main.sessionMode.hasNotifications || this._desktop._menuOpen())
             return false;
         this._clear();
+        // A verification code takes priority over the extension card.
+        this._desktop.extensions?.card.close('replaced', true);
         const generation = ++this._generation;
         this.active = true;
         this._code = code;

@@ -1,0 +1,56 @@
+/* Extensions: chips, panels and the live card, in the islands' own black,
+   type and radii. Four tones only. */
+.notchboard-ext-slot { spacing: 2px; }
+.notchboard-ext-chip { height: 24px; padding: 0 7px; border-radius: 12px; color: #ffffff; }
+.notchboard-ext-chip:hover, .notchboard-ext-chip:focus { background-color: rgba(255, 255, 255, 0.1); }
+.notchboard-ext-chip:checked { background-color: #3a3a3c; }
+.notchboard-ext-chip.static:hover { background-color: transparent; }
+/* 96 px with the chip's padding. */
+.notchboard-ext-chip-box { spacing: 5px; max-width: 82px; }
+.notchboard-ext-chip-icon { icon-size: 14px; }
+.notchboard-ext-chip-label { font-size: 12px; font-feature-settings: "tnum"; }
+.notchboard-ext-dots { spacing: 3px; }
+.notchboard-ext-dot { border-radius: 2px; background-color: #2c2c2e; }
+.notchboard-ext-dot.run { background-color: #ffffff; box-shadow: 0 0 5px 0 rgba(255, 255, 255, 0.45); }
+.notchboard-ext-dot.queued { background-color: #636366; }
+.notchboard-ext-dot.low { background-color: #ff3b30; box-shadow: 0 0 4px 0 rgba(255, 59, 48, 0.5); }
+.notchboard-ext-dot.good { background-color: #30d158; }
+.tone-dim .notchboard-ext-chip-icon, .tone-dim .notchboard-ext-chip-label { color: #8e8e93; }
+.tone-good .notchboard-ext-chip-icon, .tone-good .notchboard-ext-chip-label { color: #30d158; }
+.tone-low .notchboard-ext-chip-icon, .tone-low .notchboard-ext-chip-label { color: #ff3b30; }
+.notchboard-ext-heading { padding: 2px 2px 4px 6px; }
+.notchboard-ext-items { spacing: 6px; }
+.notchboard-ext-row { padding: 8px 10px 8px 8px; }
+.notchboard-ext-row.static:hover { background-color: #1c1c1e; }
+.notchboard-ext-row-art {
+    width: 26px; height: 26px; margin-right: 10px; border-radius: 8px; background-color: #2c2c2e; color: #ffffff;
+}
+.notchboard-ext-row.tone-dim .notchboard-ext-row-art, .notchboard-ext-row.tone-dim .notchboard-ext-subtitle { color: #8e8e93; }
+.notchboard-ext-row.tone-good .notchboard-ext-row-art, .notchboard-ext-row.tone-good .notchboard-ext-subtitle { color: #30d158; }
+.notchboard-ext-row.tone-low .notchboard-ext-row-art, .notchboard-ext-row.tone-low .notchboard-ext-subtitle { color: #ff3b30; }
+.notchboard-ext-text { font-size: 12px; color: #c7c7cc; padding: 2px 6px; }
+.notchboard-ext-text.tone-dim { color: #8e8e93; }
+.notchboard-ext-text.tone-good { color: #30d158; }
+.notchboard-ext-text.tone-low { color: #ff3b30; }
+.notchboard-ext-separator { height: 1px; margin: 2px 6px; background-color: #2c2c2e; }
+/* The live card hangs beneath the compact row exactly as Copy code does. */
+.notchboard-card { padding: 6px 6px 10px; color: #ffffff; text-align: left; }
+.notchboard-card-box { spacing: 10px; }
+.notchboard-card-top { spacing: 10px; }
+.notchboard-card-art { width: 34px; height: 34px; border-radius: 10px; background-color: #1c1c1e; color: #ffffff; }
+.notchboard-card-art.tone-dim { color: #8e8e93; }
+.notchboard-card-art.tone-good { color: #30d158; }
+.notchboard-card-art.tone-low { color: #ff3b30; }
+.notchboard-card-title { font-size: 13px; font-weight: bold; }
+.notchboard-card-buttons { spacing: 6px; }
+.notchboard-card-button {
+    padding: 6px 12px; border-radius: 15px; background-color: #1c1c1e; color: #ffffff;
+    font-size: 12px; transition-duration: 180ms;
+}
+.notchboard-card-button:hover, .notchboard-card-button:focus { background-color: #3a3a3c; }
+.notchboard-card-button.primary { background-color: #ffffff; color: #000000; font-weight: bold; }
+.notchboard-card-button.primary:hover, .notchboard-card-button.primary:focus { background-color: #d8d8dc; }
+.notchboard-card-fill { background-color: #ffffff; border-radius: 1px; }
+.notchboard-card-fill.tone-dim { background-color: #8e8e93; }
+.notchboard-card-fill.tone-good { background-color: #30d158; }
+.notchboard-card-fill.tone-low { background-color: #ff3b30; }

@@ -15,5 +15,6 @@
     <key name="grid-move-right" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;Right']</default><summary>Move window right</summary></key>
     <key name="grid-move-up" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;Up']</default><summary>Move window up</summary></key>
     <key name="grid-move-down" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;Down']</default><summary>Move window down</summary></key>
+    <key name="extensions" type="as"><default>[]</default><summary>Enabled out-of-process extensions, by manifest id, in chip order</summary></key>
   </schema>
 </schemalist>

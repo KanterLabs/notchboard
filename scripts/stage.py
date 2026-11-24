@@ -9,9 +9,16 @@ import shutil
 import subprocess
 import tempfile
 
-FILES = ('runtime.js', 'desktop.js', 'bell.js', 'codes.js', 'codePrompt.js', 'airpods.js', 'battery.js', 'power.js', 'grid.js', 'stylesheet.css', 'metadata.json',
-         'schemas/org.gnome.shell.extensions.notchboard.gschema.xml',
-         'icons/notchboard-bell-symbolic.svg', 'icons/notchboard-bell-muted-symbolic.svg')
+FILES = (
+    'runtime.js', 'desktop.js', 'desktopChrome.js', 'desktopLauncher.js',
+    'desktopNotch.js', 'islandEars.js', 'bell.js', 'codes.js', 'codePrompt.js',
+    'airpods.js', 'battery.js', 'power.js', 'powerMenu.js', 'powerSession.js',
+    'powerSound.js', 'grid.js', 'extensions.js', 'extensionClient.js',
+    'extensionState.js', 'extensionOfferState.js', 'extensionWidgets.js', 'widgets.js',
+    'stylesheet.css', 'extensionWidgetStyles.css',
+    'metadata.json', 'schemas/org.gnome.shell.extensions.notchboard.gschema.xml',
+    'icons/notchboard-bell-symbolic.svg', 'icons/notchboard-bell-muted-symbolic.svg',
+)
 
 
 def stage(source: Path, destination: Path):
