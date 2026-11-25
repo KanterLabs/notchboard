@@ -5,6 +5,7 @@ import GnomeDesktop from 'gi://GnomeDesktop';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {NotificationBell} from './bell.js';
+import {CalendarMenu} from './calendarMenu.js';
 import {CodePrompt} from './codePrompt.js';
 import {EAR, EDGE, HIDE_MARGIN, IslandEars} from './islandEars.js';
 
@@ -30,9 +31,9 @@ export const desktopNotch = {
         this._gridButton.set_child(this._mini);
         this._gridButton.connect('clicked', () => this.owner.toggleGrid());
         compact.add_child(this._gridButton);
-        this._clockLabel = new St.Label({style_class: 'notchboard-clock',
-            y_align: Clutter.ActorAlign.CENTER, accessible_name: 'Current time'});
-        compact.add_child(this._clockLabel);
+        this.calendar = new CalendarMenu(this);
+        this._clockLabel = this.calendar.timeLabel;
+        compact.add_child(this.calendar.button);
         this._aiSlot = new St.BoxLayout({style_class: 'notchboard-ai', y_align: Clutter.ActorAlign.CENTER});
         this._aiPlaceholder = new St.Label({text: 'AI usage', style_class: 'notchboard-ai-placeholder',
             y_align: Clutter.ActorAlign.CENTER});
@@ -106,7 +107,8 @@ export const desktopNotch = {
     },
 
     _menuOpen() {
-        return !!(this._ai?.indicator.menu?.isOpen || this.bell?.menu.isOpen || this.extensions?.panelOpen('notch'));
+        return !!(this._ai?.indicator.menu?.isOpen || this.bell?.menu.isOpen || this.calendar?.menu.isOpen ||
+            this.extensions?.panelOpen('notch'));
     },
 
     // Every menu in either island, for the live card, which gives way to all
@@ -121,6 +123,7 @@ export const desktopNotch = {
         const hide = !this._hidden();
         if (hide) {
             this.bell.menu.close();
+            this.calendar.menu.close();
             this.airpods.menu.close();
             this.power.menu.close();
             this._ai?.indicator.menu?.close();
@@ -246,6 +249,9 @@ export const desktopNotch = {
         const now = GLib.DateTime.new_now_local();
         const twelve = this._clockSettings.get_string('clock-format') === '12h';
         this._clockLabel.text = now.format(twelve ? '%-l:%M %p' : '%H:%M');
+        this.calendar.dateLabel.text = now.format('%a %-d');
+        this.calendar.button.accessible_name = `Calendar, ${now.format('%A, %B %-d')}`;
+        this.calendar.tick(new Date());
         this._positionNotch();
     },
 

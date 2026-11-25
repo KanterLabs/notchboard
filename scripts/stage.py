@@ -11,7 +11,8 @@ import tempfile
 
 FILES = (
     'runtime.js', 'desktop.js', 'desktopChrome.js', 'desktopLauncher.js',
-    'desktopNotch.js', 'islandEars.js', 'bell.js', 'codes.js', 'codePrompt.js',
+    'desktopNotch.js', 'islandEars.js', 'bell.js', 'calendarGrid.js', 'calendarMenu.js',
+    'codes.js', 'codePrompt.js',
     'airpods.js', 'battery.js', 'power.js', 'powerMenu.js', 'powerSession.js',
     'powerSound.js', 'grid.js', 'extensions.js', 'extensionClient.js',
     'extensionState.js', 'extensionOfferState.js', 'extensionWidgets.js', 'widgets.js',

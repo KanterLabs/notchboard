@@ -9,6 +9,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {checkStartup} from './checkStartup.js';
 import {checkNotifications} from './checkNotifications.js';
+import {checkCalendar} from './checkCalendar.js';
 import {checkPowerMenu} from './checkPowerMenu.js';
 import {checkCornerIndicators} from './checkCornerIndicators.js';
 import {checkWorkspaces} from './checkWorkspaces.js';
@@ -63,6 +64,7 @@ export default class GridTest extends Extension {
         };
         const {extension, grid, journal, desktop, pointer, clickActor, capture} = await checkStartup({wait, check, fixture: this});
         const {bell} = await checkNotifications({desktop, wait, check, capture, clickActor, pointer});
+        await checkCalendar({desktop, wait, check, capture, clickActor});
         await checkExtensions({grid, desktop, check, wait, clickActor, pointer, capture});
         const {center, power} = await checkPowerMenu({pointer, wait, check, grid, desktop, clickActor, capture});
         await checkCornerIndicators({desktop, wait, power, check, capture, center, clickActor});

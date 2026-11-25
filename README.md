@@ -28,7 +28,7 @@ Each normal window gets its own workspace in a three-column grid, and
 `Super` + arrows slides between them. The full-width top bar is replaced by
 two black islands styled like iPhone's Dynamic Island, curved into the edges
 of the screen. A **notch** hung from the top edge holds a live mini-map of the
-grid, the clock and your notifications. A **corner island** in the bottom left
+grid, the date and clock, and your notifications. A **corner island** in the bottom left
 holds power, sound, the song that's playing, AirPods and the laptop battery.
 
 <a id="quick-start"></a>
@@ -79,6 +79,9 @@ window, setting, shortcut, dock and the top bar back the way they were.
   A red dot marks a window with unseen notifications.
   Hover for a drawer with your position, `+` (new space), `↻` (pack the grid)
   and hide.
+- **Date and calendar.** The day sits in grey before the time. Click it for a
+  month view with today ringed and event days dotted; pick a day to see its
+  events from GNOME's calendar accounts.
 - **Notifications without pop-ups.** Banners go to a bell instead. It wiggles
   and counts what you missed, and a click shows the list. Critical alerts,
   such as low battery, still pop up.
