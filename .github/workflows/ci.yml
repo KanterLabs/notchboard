@@ -39,7 +39,7 @@ jobs:
       - name: Install gnome-shell
         run: |
           dnf install -y --setopt=install_weak_deps=False gnome-shell gjs gtk4 python3-gobject \
-            python3-dbusmock dbus-daemon dconf glib2 adwaita-icon-theme procps-ng
+            python3-dbusmock dbus-daemon dconf glib2 adwaita-icon-theme procps-ng nodejs
       - name: System bus and mock logind
         # gnome-shell exits at startup without a system bus and org.freedesktop.login1,
         # neither of which exists in a container.
