@@ -15,7 +15,7 @@ concurrency:
 jobs:
   unit:
     # Grid logic and settings schema: short and light.
-    runs-on: ubuntu-24.04
+    runs-on: homelab
     timeout-minutes: 10
     container:
       image: registry.fedoraproject.org/fedora:43
@@ -31,7 +31,7 @@ jobs:
   headless-shell:
     # Real gnome-shell 49 in a headless Wayland session, with real GTK windows,
     # input, notifications, a fake EarPort service and hot reloads.
-    runs-on: ubuntu-24.04
+    runs-on: homelab
     timeout-minutes: 25
     container:
       image: registry.fedoraproject.org/fedora:43
