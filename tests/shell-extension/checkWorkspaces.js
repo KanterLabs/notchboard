@@ -75,5 +75,5 @@ export async function checkWorkspaces({wait, grid, check, desktop, bell}) {
     await wait(220);
     check(wm.get_active_workspace_index() === 0,
         `Focused window moves into empty neighbor: active=${wm.get_active_workspace_index()}, focus=${global.display.focus_window?.get_title()}, cells=${[...grid._windows.keys()].map(w => `${w.get_title()}@${w.get_workspace().index()}`)}`);
-    return {client, monitor, wm};
+    return {client, monitor, wm, windows};
 }

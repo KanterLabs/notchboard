@@ -6,6 +6,7 @@ import St from 'gi://St';
 import Meta from 'gi://Meta';
 
 export async function checkGridMap({grid, wait, check, fixture, wm, clickActor, desktop, capture, pointer, monitor}) {
+    const center = Main.layoutManager.primaryMonitor;
     // Map should hold its actors, show clones and fade cleanly without Super.
     grid._showMap();
     await wait(120);
@@ -35,21 +36,72 @@ export async function checkGridMap({grid, wait, check, fixture, wm, clickActor, 
     keyboard.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Super_L, Clutter.KeyState.RELEASED);
     await wait(450);
     check(!grid._map, 'Map fades after modifier release');
-    const tapSuper = async (key = Clutter.KEY_Super_L, expectGrid = true) => {
+    // A quick press and release; search has its own checks further down.
+    const tapSuper = async (key = Clutter.KEY_Super_L) => {
         keyboard.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.PRESSED);
-        await wait(120);
-        if (expectGrid)
-            check(grid._map?.visible && !grid._mapPinned,
-                'Super shows the grid on key-down before release or an arrow');
+        await wait(50);
         keyboard.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.RELEASED);
         await wait(450);
     };
-    await tapSuper();
-    check(!grid._map && !grid._mapPinned && !Main.overview.visible,
-        'Standalone Super peeks the grid instead of GNOME Overview and hides it on release');
+    // Held past the tap time, Super shows the grid until it is released.
+    const holdSuper = async (key = Clutter.KEY_Super_L) => {
+        const pinned = !!grid._mapPinned;
+        keyboard.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.PRESSED);
+        await wait(100);
+        check(pinned || !grid._map, 'Super waits out a tap before showing the grid');
+        await wait(320);
+        check(grid._map?.visible && !grid._mapPinned && !desktop.spotlight.visible,
+            `Holding Super shows the grid without an arrow key: map=${!!grid._map} pinned=${grid._mapPinned} ` +
+            `search=${desktop.spotlight.visible} held=${grid._superHeld} tap=${grid._superTap} ` +
+            `hold=${!!grid._superHold} mode=${Main.actionMode}`);
+        keyboard.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.RELEASED);
+        await wait(450);
+    };
+    await holdSuper();
+    check(!grid._map && !grid._mapPinned && !Main.overview.visible && !desktop.spotlight.visible,
+        'Held Super peeks the grid instead of GNOME Overview and hides it on release');
+    // The corner island grows up out of its corner with the map, then
+    // folds back into its pill when Super is let go.
+    const corner = desktop.power;
+    const realReading = desktop.battery.reading;
+    desktop.battery.setReading({percentage: 78, state: 2, timeToEmpty: 11520, timeToFull: 0});
+    const pill = {width: corner.notch.width, height: corner.notch.height};
+    keyboard.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Super_L, Clutter.KeyState.PRESSED);
+    await wait(100);
+    check(!corner.expanded && !corner._glance.visible, 'The corner island waits out a Super tap too');
+    await wait(700);
+    const [cornerX, cornerY] = corner.notch.get_transformed_position();
+    check(grid._map?.visible && corner.expanded && corner._glance.visible && corner._glanceVolume.row.visible &&
+        corner._glanceBox.opacity === 255 && corner.notch.height > pill.height + 20 &&
+        corner.notch.width >= pill.width && cornerX === center.x &&
+        Math.abs(cornerY + corner.notch.height - (center.y + center.height)) <= 1,
+    `Holding Super grows the corner island with the map: ${corner.notch.width}x${corner.notch.height} from ${pill.width}x${pill.height}`);
+    const glanceBattery = corner._glanceBattery;
+    check(glanceBattery.group.visible && glanceBattery.value.text === '78' && glanceBattery.fill.scale_x === 0.78 &&
+        glanceBattery.estimate.visible && glanceBattery.estimate.text === '3 h 12 min left',
+    `The grown corner island shows the battery and its time left: ${glanceBattery.value.text} ${glanceBattery.estimate.text}`);
+    const [cornerUp, cornerSide] = corner._ears.ears;
+    check(cornerUp.y + cornerUp.height === corner.notch.y &&
+        cornerSide.x === corner.notch.x + corner.notch.width,
+    'The corner island’s ears ride its grown edges');
+    await capture('corner-glance');
+    keyboard.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Super_L, Clutter.KeyState.RELEASED);
+    await wait(450);
+    check(!grid._map && !corner.expanded && !corner._glance.visible &&
+        Math.abs(corner.notch.width - pill.width) <= 1 && Math.abs(corner.notch.height - pill.height) <= 1,
+    `Releasing Super folds the corner island back into its pill: ${corner.notch.width}x${corner.notch.height}`);
+    desktop.battery.setReading({percentage: 60, state: 1, timeToEmpty: 0, timeToFull: 1800});
+    corner._syncGlance();
+    check(glanceBattery.estimate.text === '30 min to full' && glanceBattery.fill.has_style_class_name('charging'),
+        `Charging, the glance's bar is green and says when it will be full: ${glanceBattery.estimate.text}`);
+    desktop.battery.setReading({percentage: 100, state: 4, timeToEmpty: 0, timeToFull: 0});
+    corner._syncGlance();
+    check(!glanceBattery.estimate.visible, 'A full battery on power has no estimate');
+    desktop.battery.setReading(realReading);
     await clickActor(desktop._gridButton);
     await wait(650);
-    check(grid._map?.visible && grid._mapPinned, 'Notch grid button pins the map open');
+    check(grid._map?.visible && grid._mapPinned && !desktop.power.expanded,
+        'Notch grid button pins the map open, leaving the corner island compact');
     check(grid._map.opacity === 255 && grid._map.get_paint_opacity() === 255,
         'Interactive grid is fully painted rather than transparent');
     await clickActor(grid._map.get_first_child());
@@ -85,10 +137,11 @@ export async function checkGridMap({grid, wait, check, fixture, wm, clickActor, 
         'Notch and map paint above application windows and popups');
     await capture('fullscreen-grid');
     await tapSuper();
-    check(!grid._map && !grid._mapPinned, 'Releasing Super dismisses a pinned grid while a fullscreen app has keyboard focus');
-    await tapSuper();
+    check(!grid._map && !grid._mapPinned && !desktop.spotlight.visible,
+        'Tapping Super dismisses a pinned grid while a fullscreen app has keyboard focus');
+    await holdSuper();
     check(!grid._map && !grid._superHeld, 'Super peeks the grid with fullscreen focus and release clears held state');
-    await tapSuper(Clutter.KEY_Super_R);
+    await holdSuper(Clutter.KEY_Super_R);
     check(!grid._map && !grid._mapPinned && !grid._superHeld,
         'Right Super also peeks and releases correctly with fullscreen focus');
     grid.toggleGrid();
@@ -149,8 +202,8 @@ export async function checkGridMap({grid, wait, check, fixture, wm, clickActor, 
     check(grid._map?.visible && grid._mapPinned,
         'Toggled grid stays open while navigating and rebuilding its row viewport');
     await tapSuper();
-    check(!grid._map && !grid._mapPinned && !Main.overview.visible,
-        'Releasing a standalone Super closes a pinned grid');
+    check(!grid._map && !grid._mapPinned && !Main.overview.visible && !desktop.spotlight.visible,
+        'Tapping Super closes a pinned grid rather than opening search');
     wm.get_workspace_by_index(1).activate(global.get_current_time());
     grid._setCount(9);
     await wait(200);
@@ -167,5 +220,5 @@ export async function checkGridMap({grid, wait, check, fixture, wm, clickActor, 
     Main.wm.removeKeybinding('test-super-chord');
     check(chordCalls === 1, 'Unrelated Super chord retains its registered action');
     check(!grid._mapPinned && !grid._map, 'Unrelated Super chord does not leave the grid pinned');
-    return {keyboard, tapSuper, path};
+    return {keyboard, tapSuper, holdSuper, path};
 }

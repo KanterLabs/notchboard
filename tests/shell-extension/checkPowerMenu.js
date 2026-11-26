@@ -53,6 +53,27 @@ export async function checkPowerMenu({pointer, wait, check, grid, desktop, click
     await movePointer(center.x + center.width / 2, center.y + center.height / 2);
     await wait(900);
     check(!power.notch.visible && !power.revealed, 'The power island hides again once the pointer leaves');
+    // The map and search hang from the notch, so either brings both islands out.
+    const out = () => desktop.revealed && desktop.notch.visible && power.revealed && power.notch.visible;
+    const tucked = () => !desktop.revealed && !desktop.notch.visible && !power.revealed && !power.notch.visible;
+    grid.toggleGrid();
+    await wait(400);
+    check(grid._map && out() && grid._map.y === desktop.mapAnchor() && desktop.mapAnchor() > center.y + 16,
+        `The grid map brings the hidden islands out and hangs from the notch: ${grid._map?.y}`);
+    await wait(700);
+    check(grid._map && out(), 'The islands stay out while the map is up');
+    grid.toggleGrid();
+    await wait(900);
+    check(!grid._map && tucked(), 'The islands tuck away again once the map closes');
+    grid.toggleSearch();
+    await wait(400);
+    check(desktop.spotlight.visible && out() && desktop.spotlight.panel.y === desktop.mapAnchor(),
+        'Search brings the hidden islands out too');
+    await wait(700);
+    check(desktop.spotlight.visible && out(), 'The islands stay out while search is up');
+    desktop.spotlight.close();
+    await wait(900);
+    check(!desktop.spotlight.visible && tucked(), 'The islands tuck away again once search closes');
     // Answer gnome-session's end-session request without signalling anything.
     const endSession = Main.endSessionDialog;
     const sessionSignals = [];
@@ -70,6 +91,34 @@ export async function checkPowerMenu({pointer, wait, check, grid, desktop, click
     await wait(900);
     check(sessionSignals.join() === 'Canceled,Closed' && !power.confirming && !power.notch.visible,
         'Dismissing the confirmation cancels the restart and the island hides again');
+    // Plugging in plays the charge on the corner island, even while hidden.
+    // Synthetic readings only: the machine's own battery mustn't interleave.
+    desktop.battery._proxy?.disconnectObject(desktop.battery);
+    const reading = (percentage, state) => ({percentage, state, timeToEmpty: 0, timeToFull: 0});
+    desktop.battery.setReading(reading(40, 2));
+    await wait(100);
+    check(!power.notch.visible && !power._charge.visible, 'Running on battery leaves the hidden islands alone');
+    desktop.battery.setReading(reading(41, 1));
+    await wait(400);
+    desktop.battery.setReading(reading(41, 2));
+    await wait(900);
+    check(!power.notch.visible && !power._charge.visible && !power._chargeId,
+        'Unplugging cuts a charge short and tucks the island away');
+    desktop.battery.setReading(reading(41, 1));
+    await wait(1100);
+    check(power.notch.visible && power.revealed && !desktop.revealed && power._charge.visible &&
+        !power._compact.visible && power._chargeState.text === 'Charging' && power._chargePercent.text === '41%' &&
+        power.notch.has_style_class_name('charged'),
+    `Plugging in brings the hidden corner island out with the charge: ${power._chargeState.text} ${power._chargePercent.text}`);
+    await capture('power-charge');
+    const playing = power._chargeId;
+    desktop.battery.setReading(reading(41, 0));
+    desktop.battery.setReading(reading(41, 1));
+    check(power._chargeId === playing && power._chargeState.text === 'Charging',
+        'A blip of an unknown state neither replays nor relabels the charge');
+    await wait(2700);
+    check(!power.notch.visible && !power.revealed && power._compact.visible && !power._charge.visible &&
+        !power.notch.has_style_class_name('charged'), 'The charge settles into the pill and the island tucks away');
     desktop.toggleNotch();
     await wait(500);
     check(power.notch.visible && power.revealed && power.notch.translation_y === 0,

@@ -1,0 +1,25 @@
+/* Plugging in: a green glow and the pill's charging row, as on iPhone. */
+.notchboard-power.charged { box-shadow: 0 0 18px 2px rgba(48, 209, 88, 0.55); }
+.notchboard-power-charge { min-width: 200px; spacing: 7px; padding: 0 2px; }
+.notchboard-charge-bolt { color: #30d158; }
+.notchboard-charge-state { font-weight: bold; }
+.notchboard-charge-percent { min-width: 32px; text-align: right; color: #30d158; }
+.notchboard-charge-cell { spacing: 1px; }
+.notchboard-charge-body { width: 21px; height: 8px; padding: 2px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 4px; }
+.notchboard-charge-fill { border-radius: 2px; background-color: #30d158; }
+.notchboard-charge-nub { width: 2px; height: 4px; border-radius: 0 1px 1px 0; background-color: rgba(255, 255, 255, 0.4); }
+.notchboard-power-panel { width: 300px; spacing: 6px; }
+/* Holding Super grows the corner island into a glance above the pill. Icons
+   line up with the power icon beneath. */
+.notchboard-glance { spacing: 10px; padding: 12px 10px 8px 8px; }
+.notchboard-glance-track { spacing: 10px; }
+.notchboard-glance-art { icon-size: 36px; border-radius: 8px; }
+.notchboard-glance-row { spacing: 10px; }
+.notchboard-glance-meter { height: 6px; border-radius: 3px; background-color: #2c2c2e; }
+.notchboard-glance-meter-fill { height: 6px; border-radius: 3px; background-color: #ffffff; }
+.notchboard-glance-meter-fill.charging { background-color: #30d158; }
+.notchboard-glance-meter-fill.low { background-color: #ff3b30; }
+.notchboard-glance-value { width: 24px; text-align: right; color: #c7c7cc; }
+.notchboard-glance-group { spacing: 3px; }
+/* Indented under the bar: the icon's 15px plus the row's spacing. */
+.notchboard-glance-note { padding-left: 25px; font-size: 11px; color: #8e8e93; font-feature-settings: "tnum"; }

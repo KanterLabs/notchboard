@@ -149,11 +149,19 @@ export class ExtensionClient {
         return true;
     }
 
+    // Search lists a client's actions, so a change to them refreshes it.
+    _setState(state) {
+        const before = JSON.stringify(this.state?.actions ?? []);
+        this.state = state;
+        if (JSON.stringify(state?.actions ?? []) !== before)
+            this.host.actionsChanged();
+    }
+
     _vanished() {
         this._resolved = true;
         this._unsubscribe();
         this.owner = null;
-        this.state = null;
+        this._setState(null);
         this._pending = null;
         this._wantFetch = false;
         this._cancelTick();
@@ -248,7 +256,7 @@ export class ExtensionClient {
             return;
         }
         this.error = null;
-        this.state = result.state;
+        this._setState(result.state);
         const initial = this._initial;
         this._initial = false;
         this._render(initial, receivedAt);

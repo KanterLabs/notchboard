@@ -8,7 +8,8 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Util from 'resource:///org/gnome/shell/misc/util.js';
 import {airpodsPeek} from './airpodsPeek.js';
 import {ProximityScanner} from './airpodsProximity.js';
-import {LOW, ring, text} from './airpodsRing.js';
+import {LOW, podRing, text} from './airpodsRing.js';
+import {pill} from './widgets.js';
 
 // EarPort's daemon owns the AirPods connection; the island only reads it and
 // forwards noise-control changes. Nothing is auto-started.
@@ -57,7 +58,7 @@ export class AirPodsIndicator {
         const box = new St.BoxLayout({style_class: 'notchboard-pods-box'});
         box.add_child(new St.Icon({icon_name: 'audio-headphones-symbolic', style_class: 'notchboard-pods-icon',
             y_align: Clutter.ActorAlign.CENTER}));
-        this._ring = ring(16, 3);
+        this._ring = podRing(16, 3);
         box.add_child(this._ring);
         this._label = new St.Label({style_class: 'notchboard-pods-label', y_align: Clutter.ActorAlign.CENTER});
         box.add_child(this._label);
@@ -112,7 +113,7 @@ export class AirPodsIndicator {
         for (const [key, title] of [['left', 'Left'], ['right', 'Right'], ['case', 'Case']]) {
             const cell = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'notchboard-pods-cell'});
             const holder = new St.Widget({layout_manager: new Clutter.BinLayout(), x_align: Clutter.ActorAlign.CENTER});
-            const area = ring(38, 3.5);
+            const area = podRing(38, 3.5);
             const value = new St.Label({style_class: 'notchboard-pods-value',
                 x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
             holder.add_child(area);
@@ -160,19 +161,20 @@ export class AirPodsIndicator {
                 this.button.add_style_pseudo_class('checked');
             else
                 this.button.remove_style_pseudo_class('checked');
-            if (open)
+            if (open) {
                 this._desktop.power.menu.close();
-            this._desktop.power._queueConceal();
+                this._desktop.extensions?.closePanels();
+                this._desktop.extensions?.card.close('dismissed');
+            }
+            this._desktop.power.queueConceal();
         });
     }
 
     _pill(label, argv) {
-        const button = new St.Button({label, style_class: 'notchboard-bell-pill', can_focus: true});
-        button.connect('clicked', () => {
+        return pill(label, () => {
             this.menu.close();
             Util.spawn(argv);
         });
-        return button;
     }
 
     _get(name) {

@@ -149,6 +149,7 @@ export const powerSession = {
     openConfirm(type, seconds, inhibitors = []) {
         const kind = CONFIRM[type];
         this._desktop.airpods.menu.close();
+        this._desktop.extensions?.closePanels();
         this._stopCountdown();
         this.confirming = {...kind, seconds, started: GLib.get_monotonic_time(), busy: inhibitors.length > 0};
         this._confirmTitle.text = kind.title;
@@ -270,6 +271,6 @@ export const powerSession = {
             dbus?.emit_signal('Closed', null);
         }
         this.menu.close();
-        this._queueConceal();
+        this.queueConceal();
     },
 };

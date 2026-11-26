@@ -3,11 +3,10 @@ import GLib from 'gi://GLib';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import St from 'gi://St';
-import Clutter from 'gi://Clutter';
 
 import {JOBS, startForReload} from './extensions.js';
 
-export async function checkReload({extension, grid, wm, check, wait, desktop, tapSuper, fixture, initialBindings, wmBindings, journal, iface, client}) {
+export async function checkReload({extension, grid, wm, check, wait, desktop, tapSuper, fixture, initialBindings, wmBindings, journal, iface, client, pointer}) {
     const loader = extension.stateObj;
     const originalManifest = JSON.parse(new TextDecoder().decode(
         extension.dir.get_child('current.json').load_contents(null)[1]));
@@ -93,8 +92,6 @@ throw new Error('deliberate activation failure');
     check(reloadedDot()?.mapped && reloadedDot() !== oldDot &&
         reloadedDot().has_style_class_name('run') && reloadedDot().opacity === 255 &&
         !reloadedDot().get_transition('opacity'), 'Hot reload restores the fully visible static running dot');
-    service.stop();
-    updated._settings.set_strv('extensions', []);
 
     check(updated.reloadSentinel.join(',') === 'hot-update-grid,hot-update-desktop',
         'Hot update refreshes both relative dependency modules');
@@ -124,19 +121,47 @@ throw new Error('deliberate activation failure');
     await dbusCall('Reload');
     check((await dbusCall('GetStatus')).revision === originalManifest.revision,
         'A known release can be selected again after a rejected update');
+    // An extension panel opened during a peek of hidden islands, then disable.
+    const liveRuntime = loader._runtime;
+    const liveDesktop = liveRuntime._desktop;
+    service.publish({chip: {where: 'notch', dots: ['run', 'good'], label: 'Jobs'},
+        panel: {title: 'Jobs', items: [{type: 'text', text: 'Two jobs'}]}});
+    liveRuntime._settings.set_boolean('notch-hidden', true);
+    await wait(500);
+    const top = Main.layoutManager.primaryMonitor;
+    pointer.notify_absolute_motion(GLib.get_monotonic_time(), top.x + top.width / 2, top.y);
+    await wait(500);
+    const peekClient = liveDesktop.extensions.client(JOBS);
+    peekClient?.panel?.toggle();
+    await wait(300);
+    check(liveDesktop._peek && peekClient?.panel?.isOpen,
+        `An extension panel opens during a peek of hidden islands: peek=${liveDesktop._peek}`);
+    const callsBeforeDisable = service.calls.length;
     await Main.extensionManager.disableExtension('notchboard@kanterlabs.dev');
-    await wait(400);
+    await wait(700);
+    check(!loader._runtime && JSON.stringify(service.calls.slice(callsBeforeDisable)) ===
+        '[["notchboard.panel",false]]' && !updated._desktop?.extensions && !liveDesktop.extensions,
+    `Disabling Notchboard removes extension chips and sends only the panel closing: ${
+        JSON.stringify(service.calls.slice(callsBeforeDisable))}`);
+    check(!liveDesktop._concealId && !liveDesktop.power._concealId,
+        'An extension panel closing during disable leaves no conceal timer behind');
+    extension.stateObj.getSettings().set_boolean('notch-hidden', false);
+    pointer.notify_absolute_motion(GLib.get_monotonic_time(), top.x + top.width / 2, top.y + top.height / 2);
+    service.stop();
+    extension.stateObj.getSettings().set_strv('extensions', []);
     check(grid._bindings.length === 0 && !grid._map && !grid._slide, 'Disable removes shortcuts, map and animation');
     check(grid._sources.size === 0 && grid._signals.length === 0, 'Disable removes sources and signals');
     check(grid._overlayHandler === 0, 'Disable releases ownership of the native Super handler');
     check(grid._superActions.size === 0, 'Disable releases both compositor Super accelerators');
     check(!grid._overlayCompositing, 'Disable releases overlay composition inhibition');
-    await tapSuper(Clutter.KEY_Super_L, false);
+    await tapSuper();
     check(Main.overview.visible, 'Disabling Notchboard restores Super opening GNOME Overview');
     Main.overview.hide();
     await wait(350);
     check(desktop._signals.length === 0 && desktop._docks.size === 0 && !desktop.launcher,
         'Disable removes launchpad, notch, dock guards and UI signals');
+    check(desktop.spotlight._destroyed && !desktop.spotlight.panel && !desktop.spotlight.visible,
+        'Disable removes search');
     check(Main.layoutManager.panelBox.visible, 'Disabling Notchboard restores the full top bar');
     check(!Object.hasOwn(Main.osdWindowManager, 'showAll') && !Object.hasOwn(Main.osdWindowManager, 'showOne') &&
         !Object.hasOwn(Main.endSessionDialog, 'OpenAsync') && !Object.hasOwn(Main.endSessionDialog, 'Close') &&

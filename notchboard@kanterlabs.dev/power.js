@@ -9,6 +9,8 @@ import {EAR, EDGE, HIDE_MARGIN, IslandEars} from './desktop.js';
 import {powerSession} from './powerSession.js';
 import {powerSound} from './powerSound.js';
 import {powerMenu} from './powerMenu.js';
+import {powerCharge} from './powerCharge.js';
+import {powerGlance} from './powerGlance.js';
 import {chromeParams} from './shellCompat.js';
 
 // One MPRIS watcher per Shell session: its D-Bus proxies outlive a runtime, so
@@ -77,9 +79,11 @@ export class PowerIsland {
         this._level.add_child(this._levelTrack);
         this._levelLabel = new St.Label({style_class: 'notchboard-power-label', y_align: Clutter.ActorAlign.CENTER});
         this._level.add_child(this._levelLabel);
+        this._buildCharge();
         const content = new St.BoxLayout();
         content.add_child(this._compact);
         content.add_child(this._level);
+        content.add_child(this._charge);
         this.button.set_child(content);
         this.button.connect('clicked', (_button, clicked) => {
             if (clicked === Clutter.BUTTON_MIDDLE)
@@ -88,19 +92,21 @@ export class PowerIsland {
                 this.toggle();
         });
         this.button.connect('scroll-event', (_actor, event) => this._scroll(event));
-        const status = new St.BoxLayout();
+        this._buildGlance();
+        this.notch.add_child(this._glance);
+        const status = this._status = new St.BoxLayout();
         status.add_child(this.button);
         status.add_child(this._desktop.airpods.button);
-        this.extSlot = new St.BoxLayout({style_class: 'notchboard-ext-slot',
-            y_align: Clutter.ActorAlign.CENTER, visible: false});
+        // Extension chips follow the built-in items.
+        this.extSlot = new St.BoxLayout({style_class: 'notchboard-ext-slot', y_align: Clutter.ActorAlign.CENTER,
+            visible: false});
         status.add_child(this.extSlot);
         this.notch.add_child(status);
-        this.notch.add_child(this._desktop.battery.track);
         this._levelTrack.connect('notify::width', () => this._paintLevel());
         this.notch.connectObject(
             'notify::width', () => this.position(),
             'notify::height', () => this.position(),
-            'notify::hover', () => this._queueConceal(), this);
+            'notify::hover', () => this.queueConceal(), this);
         Main.layoutManager.addTopChrome(this.notch, chromeParams(true));
         // Fills the bottom-left corner, with ears up the left edge and along the bottom.
         this._ears = new IslandEars(this.notch, [
@@ -113,23 +119,26 @@ export class PowerIsland {
                 this._peek = true;
                 this.syncReveal();
             } else {
-                this._queueConceal();
+                this.queueConceal();
             }
         });
         Main.layoutManager.addTopChrome(this._edge, chromeParams(true));
     }
 
-    _morph(level) {
+    // Ease the pill to one of its faces: the compact icons, the volume level
+    // or the charging row.
+    _morph(face) {
         const notch = this.notch;
         const from = notch.width;
         notch.remove_transition('width');
-        this._compact.visible = !level;
-        this._level.visible = level;
+        this._compact.visible = face === 'compact';
+        this._level.visible = face === 'level';
+        this._charge.visible = face === 'charge';
         notch.width = -1;
         const [, to] = notch.get_preferred_width(-1);
         notch.width = from;
         notch.ease({width: to, duration: this._desktop.owner._duration() ? 220 : 0,
-            mode: level ? Clutter.AnimationMode.EASE_OUT_BACK : Clutter.AnimationMode.EASE_OUT_CUBIC,
+            mode: face === 'compact' ? Clutter.AnimationMode.EASE_OUT_CUBIC : Clutter.AnimationMode.EASE_OUT_BACK,
             onComplete: () => { notch.width = -1; }});
         this._paintLevel();
     }
@@ -138,20 +147,25 @@ export class PowerIsland {
         this._peek = false;
     }
 
-    _queueConceal() {
+    queueConceal() {
         if (this._destroyed)
             return;
         if (this._concealId)
             GLib.source_remove(this._concealId);
         this._concealId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
             this._concealId = 0;
-            if (this._peek && !this._edge.hover && !this.notch.hover && !this.menu.isOpen &&
-                !this._desktop.airpods.menu.isOpen && !this._desktop.extensions?.panelOpen('corner') && !this.confirming) {
+            if (this._peek && !this._chargeId && !this._edge.hover && !this.notch.hover && !this.menu.isOpen &&
+                !this._desktop.airpods.menu.isOpen && !this._desktop.extensions?.panelOpen('corner') &&
+                !this.confirming && !this._desktop.summoned()) {
                 this._peek = false;
                 this.syncReveal();
             }
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    peek() {
+        this._peek = true;
     }
 
     // The same rules as the top island, sliding down out of view instead of up.
@@ -177,6 +191,8 @@ export class PowerIsland {
             this._desktop.owner._syncOverlayCompositing();
             notch.ease({translation_y: 0, duration, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
         } else {
+            this.setExpanded(false);
+            this._endCharge();
             this.menu.close();
             this._desktop.airpods.menu.close();
             this._desktop.extensions?.closePanels(null, 'corner');
@@ -197,6 +213,8 @@ export class PowerIsland {
             return;
         const [, height] = this.notch.get_preferred_height(-1);
         this.notch.set_position(monitor.x, monitor.y + monitor.height - height);
+        // Each frame of a resize, not a frame behind the island's allocation.
+        this._ears?.sync();
         this._edge.width = Math.max(this.notch.width, 120) + 40;
         this._edge.set_position(monitor.x, monitor.y + monitor.height - EDGE);
     }
@@ -207,11 +225,11 @@ export class PowerIsland {
         this._destroyed = true;
         this._unpatchShell();
         this._stopCountdown();
-        for (const id of [this._concealId, this._levelId]) {
+        for (const id of [this._concealId, this._levelId, this._chargeId, this._glowId]) {
             if (id)
                 GLib.source_remove(id);
         }
-        this._concealId = this._levelId = 0;
+        this._concealId = this._levelId = this._chargeId = this._glowId = 0;
         this._actions.disconnectObject(this);
         this._control.disconnectObject(this);
         this._media.disconnectObject(this);
@@ -228,4 +246,4 @@ export class PowerIsland {
 }
 
 // Keep these actor operations on the island while grouping their implementations.
-Object.assign(PowerIsland.prototype, powerSession, powerSound, powerMenu);
+Object.assign(PowerIsland.prototype, powerSession, powerSound, powerMenu, powerCharge, powerGlance);

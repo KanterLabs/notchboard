@@ -11,35 +11,17 @@ import {chromeParams} from './shellCompat.js';
 // The grid map: shown while Super is held or pinned from the notch.
 // Mixed into the Notchboard runtime class; `this` is the extension.
 export const gridMap = {
-    _watchSuperRelease() {
-        // Modifier releases can also go straight to Wayland clients. Watch
-        // compositor modifier state only while Super is down; no idle polling.
-        this._later(16, () => {
-            if (!(global.get_pointer()[2] & Clutter.ModifierType.MOD4_MASK))
-                this._superHeld = false;
-            if (this._superHeld)
-                this._watchSuperRelease();
-        });
-    },
-
-    _restoreSuperChord() {
-        if (!this._superHeld)
-            return;
-        // A chord is not a standalone toggle. Retain the pin state from
-        // before Super was pressed; navigation will show its normal preview.
-        const wasPinned = this._superWasPinned;
-        if (!wasPinned && this._mapPinned)
-            this._hideMap(true);
-        this._mapPinned = wasPinned;
-        if (wasPinned && !this._map)
-            this._showMap();
-    },
-
-    // Super shows the map only while held; releasing it hides the map again,
-    // including one pinned by the notch button (a chord keeps that pin).
+    // Holding Super shows the map only while held; releasing it hides the map
+    // again, including one pinned by the notch button (a chord keeps that pin).
     _peekGrid() {
         this._mapPinned = false;
         this._showMap();
+    },
+
+    // The corner island grows with the map while Super is held, so both
+    // islands answer the key.
+    _syncCorner() {
+        this._desktop?.power?.setExpanded(!!this._map && !!this._superHeld);
     },
 
     toggleGrid() {
@@ -62,6 +44,8 @@ export const gridMap = {
         const actor = this._map;
         this._map = null;
         this._selection = null;
+        this._syncCorner();
+        this._desktop?.syncSummon();
         // Track fading actors so disable also removes them.
         this._fading ??= new Set();
         const destroy = () => { this._fading.delete(actor); actor.destroy(); };
@@ -92,6 +76,8 @@ export const gridMap = {
     _showMap() {
         if (this._stopping || Main.sessionMode.isLocked || Main.overview.visible || !Main.layoutManager.primaryMonitor)
             return;
+        // The map and search share the space beneath the notch.
+        this._desktop?.spotlight?.close(true);
         const wm = global.workspace_manager;
         const active = wm.get_active_workspace_index();
         const monitor = Main.layoutManager.primaryMonitor;
@@ -131,6 +117,8 @@ export const gridMap = {
             // Keep navigation above fullscreen windows and application popups.
             // Session-mode changes still explicitly hide it when locked.
             Main.layoutManager.addTopChrome(map, chromeParams(true));
+            // A hidden notch comes out for the map to hang from.
+            this._desktop?.syncSummon();
             map.set_position(Math.round(monitor.x + (monitor.width - width) / 2),
                 this._desktop?.mapAnchor() ?? monitor.y + 16);
             const heading = new St.Label({style_class: 'notchboard-heading',
@@ -182,7 +170,7 @@ export const gridMap = {
                 reactive: false, width: tileW, height: tileH});
             map.add_child(this._selection);
             const hint = new St.Label({style_class: 'notchboard-hint',
-                text: 'Super + ↑ ↓ ← →   ·   Shift carries the window'});
+                text: 'Super + arrows or WASD   ·   Shift carries the window'});
             map.add_child(hint);
             hint.set_position(inset, height - inset - 15);
             if (grow)
@@ -203,6 +191,7 @@ export const gridMap = {
         this._cancel(this._mapTimer);
         this._mapShownAt = GLib.get_monotonic_time();
         this._checkMapHeld();
+        this._syncCorner();
     },
 
     // The notch stretches into the map like a Dynamic Island, then the cells

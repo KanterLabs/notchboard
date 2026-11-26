@@ -10,18 +10,19 @@ import subprocess
 import tempfile
 
 FILES = (
-    'runtime.js', 'gridWindows.js', 'gridSlide.js', 'gridDiagnostics.js', 'gridMap.js',
+    'runtime.js', 'gridWindows.js', 'gridSlide.js', 'gridDiagnostics.js', 'gridMap.js', 'gridSuper.js',
     'desktop.js', 'desktopChrome.js', 'desktopLauncher.js',
     'desktopNotch.js', 'islandEars.js', 'bell.js', 'calendarGrid.js', 'calendarMenu.js',
     'codes.js', 'codePrompt.js',
     'airpods.js', 'airpodsPeek.js', 'airpodsProximity.js', 'airpodsRing.js', 'battery.js',
-    'power.js', 'powerMenu.js', 'powerSession.js',
+    'power.js', 'powerMenu.js', 'powerSession.js', 'powerCharge.js', 'powerGlance.js',
     'powerSound.js', 'grid.js', 'extensions.js', 'extensionClient.js',
     'extensionState.js', 'extensionOfferState.js', 'extensionWidgets.js', 'widgets.js',
-    'shellCompat.js',
-    'stylesheet.css', 'extensionWidgetStyles.css',
+    'shellCompat.js', 'spotlight.js', 'spotlightResults.js', 'search.js',
+    'stylesheet.css', 'extensionWidgetStyles.css', 'powerStyles.css', 'spotlightStyles.css',
     'metadata.json', 'schemas/org.gnome.shell.extensions.notchboard.gschema.xml',
     'icons/notchboard-bell-symbolic.svg', 'icons/notchboard-bell-muted-symbolic.svg',
+    'icons/notchboard-bolt-symbolic.svg',
 )
 
 

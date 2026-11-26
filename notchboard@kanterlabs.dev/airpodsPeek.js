@@ -3,7 +3,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {ring} from './airpodsRing.js';
+import {podRing} from './airpodsRing.js';
 import {chromeParams} from './shellCompat.js';
 
 const PEEK_MS = 3000;
@@ -26,7 +26,7 @@ export const airpodsPeek = {
         for (const [key, title] of [['left', 'L'], ['right', 'R'], ['case', 'Case']]) {
             const cell = new St.BoxLayout({vertical: true, style_class: 'notchboard-pods-cell'});
             const holder = new St.Widget({layout_manager: new Clutter.BinLayout(), x_align: Clutter.ActorAlign.CENTER});
-            const area = ring(34, 3.5);
+            const area = podRing(34, 3.5);
             const value = new St.Label({style_class: 'notchboard-pods-value',
                 x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
             holder.add_child(area);

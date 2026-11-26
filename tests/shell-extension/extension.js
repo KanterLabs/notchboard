@@ -14,6 +14,8 @@ import {checkPowerMenu} from './checkPowerMenu.js';
 import {checkCornerIndicators} from './checkCornerIndicators.js';
 import {checkWorkspaces} from './checkWorkspaces.js';
 import {checkGridMap} from './checkGridMap.js';
+import {checkSearch} from './checkSearch.js';
+import {checkActions} from './actions.js';
 import {checkWorkspaceShortcuts} from './checkWorkspaceShortcuts.js';
 import {checkReload} from './checkReload.js';
 import {checkExtensions} from './extensions.js';
@@ -62,16 +64,18 @@ export default class GridTest extends Extension {
                 throw new Error(message);
             checks.push(message);
         };
-        const {extension, grid, journal, desktop, pointer, clickActor, capture} = await checkStartup({wait, check, fixture: this});
+        const {extension, grid, journal, desktop, pointer, clickActor, capture} = await checkStartup({wait, check, fixture: this, wmBindings});
         const {bell} = await checkNotifications({desktop, wait, check, capture, clickActor, pointer});
         await checkCalendar({desktop, wait, check, capture, clickActor});
         await checkExtensions({grid, desktop, check, wait, clickActor, pointer, capture});
+        await checkActions({grid, desktop, check, wait, clickActor, pointer, capture});
         const {center, power} = await checkPowerMenu({pointer, wait, check, grid, desktop, clickActor, capture});
         await checkCornerIndicators({desktop, wait, power, check, capture, center, clickActor});
-        const {client, monitor, wm} = await checkWorkspaces({wait, grid, check, desktop, bell});
-        const {keyboard, tapSuper, path} = await checkGridMap({grid, wait, check, fixture: this, wm, clickActor, desktop, capture, pointer, monitor});
+        const {client, monitor, wm, windows} = await checkWorkspaces({wait, grid, check, desktop, bell});
+        const {keyboard, tapSuper, holdSuper, path} = await checkGridMap({grid, wait, check, fixture: this, wm, clickActor, desktop, capture, pointer, monitor});
+        await checkSearch({grid, desktop, wm, keyboard, journal, monitor, capture, pointer, tapSuper, holdSuper, windows, check, wait});
         const {iface} = await checkWorkspaceShortcuts({wait, grid, check, desktop, keyboard, wm});
-        await checkReload({extension, grid, wm, check, wait, desktop, tapSuper, fixture: this, initialBindings, wmBindings, journal, iface, client});
+        await checkReload({extension, grid, wm, check, wait, desktop, tapSuper, fixture: this, initialBindings, wmBindings, journal, iface, client, pointer});
         this._report({passed: true, checks, screenshot: path});
     }
 }

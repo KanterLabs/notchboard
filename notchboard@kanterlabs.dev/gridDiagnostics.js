@@ -34,7 +34,7 @@ export const gridDiagnostics = {
             power: this._desktop?.power ? {
                 mapped: this._desktop.power.notch.is_mapped(),
                 position: this._desktop.power.notch.get_transformed_position(),
-                battery: this._desktop.power.notch.contains(this._desktop.battery.track),
+                battery: this._desktop.battery.reading?.percentage ?? null,
                 airpods: this._desktop.power.notch.contains(this._desktop.airpods.button),
             } : null,
             fullscreen: focus?.is_fullscreen() ?? false,
@@ -45,6 +45,7 @@ export const gridDiagnostics = {
             resolvedRight: global.display.get_keybinding_action(134, 0),
             active: global.workspace_manager.get_active_workspace_index(),
             launcher: this._desktop?.launcher?.visible ?? false,
+            search: this._desktop?.spotlight?.visible ?? false,
             airpods: this._desktop?.airpods ? {connected: this._desktop.airpods.connected,
                 shown: this._desktop.airpods.button.visible, label: this._desktop.airpods._label.text,
                 broadcast: this._desktop.airpods._broadcast} : null,

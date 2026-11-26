@@ -140,12 +140,34 @@ export const desktopNotch = {
             GLib.source_remove(this._concealId);
         this._concealId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
             this._concealId = 0;
-            if (this._peek && !this._edge.hover && !this.notch.hover && !this._menuOpen()) {
+            if (this._destroyed)
+                return GLib.SOURCE_REMOVE;
+            if (this._peek && !this._edge.hover && !this.notch.hover && !this._menuOpen() && !this.summoned()) {
                 this._peek = false;
                 this._syncReveal();
             }
             return GLib.SOURCE_REMOVE;
         });
+    },
+
+    // The map and search hang from the notch.
+    summoned() {
+        return !!this.owner._map || !!this.spotlight?.visible;
+    },
+
+    // So while either is up, hidden islands come out as a peek, and tuck away
+    // like any other peek once both have closed.
+    syncSummon() {
+        if (this._destroyed)
+            return;
+        if (!this.summoned()) {
+            this._queueConceal();
+            this.power.queueConceal();
+        } else if (this._hidden() && !Main.sessionMode.isLocked) {
+            this._peek = true;
+            this.power.peek();
+            this._syncReveal();
+        }
     },
 
     // Slides the island up out of view when hidden; once off screen it is
@@ -189,7 +211,8 @@ export const desktopNotch = {
     },
 
     // Open while hovered or briefly after a workspace switch; an open AI or
-    // notification menu keeps the drawer shut so it never covers the menu.
+    // notification menu keeps the drawer shut so it never covers the menu, and
+    // the map and search keep it shut beneath them.
     _syncIsland() {
         if (this._destroyed)
             return;
@@ -198,11 +221,11 @@ export const desktopNotch = {
         if (this._menuOpen() && this.codePrompt?.active)
             this.codePrompt.dismiss();
         // An extension's live card never shares the space under the notch.
-        if ((this._anyMenuOpen() || this.owner._map) && this.extensions?.card.active)
+        if ((this._anyMenuOpen() || this.owner._map || this.spotlight?.visible) && this.extensions?.card.active)
             this.extensions.card.close('dismissed');
         const open = this.revealed && (this.notch.hover || GLib.get_monotonic_time() < this._pulseUntil) &&
             !this._menuOpen() && !this.codePrompt?.active && !this.extensions?.card.active &&
-            !this.owner._map && !Main.sessionMode.isLocked;
+            !this.owner._map && !this.spotlight?.visible && !Main.sessionMode.isLocked;
         if (open === this.expanded)
             return;
         this.expanded = open;

@@ -12,6 +12,7 @@ import {GridDesktop} from './desktop.js';
 import {gridDiagnostics} from './gridDiagnostics.js';
 import {gridMap} from './gridMap.js';
 import {gridSlide} from './gridSlide.js';
+import {gridSuper} from './gridSuper.js';
 import {gridWindows} from './gridWindows.js';
 
 export default class Notchboard extends Extension {
@@ -76,6 +77,14 @@ export default class Notchboard extends Extension {
             if (notch === Meta.KeyBindingAction.NONE)
                 throw new Error('Could not register grid-toggle-notch');
             this._bindings.push('grid-toggle-notch');
+            // Also live while search itself is open, so the shortcut closes it.
+            const search = Main.wm.addKeybinding('grid-search', this._settings,
+                Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
+                () => this.toggleSearch());
+            if (search === Meta.KeyBindingAction.NONE)
+                throw new Error('Could not register grid-search');
+            this._bindings.push('grid-search');
             // Keep the native handler available for disable(), but use key-down
             // accelerators: Mutter's overlay-key signal arrives on release.
             this._overlayHandler = GObject.signal_handler_find(global.display, {signalId: 'overlay-key'});
@@ -94,7 +103,9 @@ export default class Notchboard extends Extension {
                             throw new Error(`Could not register ${key}`);
                         const name = Meta.external_binding_name_for_action(action);
                         this._superActions.set(action, name);
-                        Main.wm.allowKeybinding(name, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW);
+                        // In a popup too: a tap closes search, which is one.
+                        Main.wm.allowKeybinding(name, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW |
+                            Shell.ActionMode.POPUP);
                     }
                     this._readyResolve?.(true);
                     this._readyResolve = null;
@@ -104,21 +115,10 @@ export default class Notchboard extends Extension {
                     throw error;
                 }
             }, GLib.PRIORITY_LOW);
+            this._idle = global.backend.get_core_idle_monitor();
             this._connect(global.display, 'accelerator-activated', (_display, action) => {
-                if (!this._superActions.has(action) || this._superHeld)
-                    return;
-                this._superHeld = true;
-                this._watchSuperRelease();
-                this._superWasPinned = !!this._map && !!this._mapPinned;
-                if (Main.actionMode === Shell.ActionMode.NORMAL)
-                    this._peekGrid();
-                else if (Main.overview.visible) {
-                    Main.overview.hide();
-                    this._later(300, () => {
-                        if (this._superHeld && Main.actionMode === Shell.ActionMode.NORMAL)
-                            this._peekGrid();
-                    });
-                }
+                if (this._superActions.has(action) && !this._superHeld)
+                    this._superPressed();
             });
             this._connect(Main.wm._shellwm, 'filter-keybinding', (_wm, binding) => {
                 if ([...this._superActions.values()].includes(binding.get_name()))
@@ -291,7 +291,7 @@ export default class Notchboard extends Extension {
     _syncOverlayCompositing() {
         const visible = !this._stopping && !Main.sessionMode.isLocked &&
             !!(this._map || this._desktop?.notch.visible || this._desktop?.power?.notch.visible ||
-            this._desktop?.launcher?.visible);
+            this._desktop?.launcher?.visible || this._desktop?.spotlight?.visible);
         if (visible === this._overlayCompositing)
             return;
         this._overlayCompositing = visible;
@@ -312,7 +312,9 @@ export default class Notchboard extends Extension {
         this._diagnostics = null;
         this._readyResolve?.(false);
         this._readyResolve = null;
-        this._superHeld = false;
+        this._superHeld = this._superTap = false;
+        this._superHold = 0;
+        this._idle = null;
         this._desktop?.destroy();
         this._desktop = null;
         for (const name of this._bindings ?? [])
@@ -373,4 +375,4 @@ export default class Notchboard extends Extension {
 }
 
 // Grouped implementations, kept on the class so hot reloads swap them together.
-Object.assign(Notchboard.prototype, gridWindows, gridSlide, gridDiagnostics, gridMap);
+Object.assign(Notchboard.prototype, gridWindows, gridSlide, gridDiagnostics, gridMap, gridSuper);

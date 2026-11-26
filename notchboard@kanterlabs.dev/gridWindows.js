@@ -3,7 +3,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {COLUMNS, MAX_CELLS, neighbor, nearestEmpty, capacity, isGridShortcut} from './grid.js';
+import {COLUMNS, MAX_CELLS, neighbor, nearestEmpty, capacity, isGridShortcut, sameShortcut} from './grid.js';
 
 // Workspace count, window placement, navigation and grid resets.
 // Mixed into the Notchboard runtime class; `this` is the extension.
@@ -32,6 +32,12 @@ export const gridWindows = {
         // accelerators. Super+arrow and other chord bindings still work.
         set(new Gio.Settings({schema_id: 'org.gnome.mutter'}), 'overlay-key',
             new GLib.Variant('s', ''));
+        // Notchboard's own navigation and search shortcuts are claimed the
+        // same way, whatever they are set to. By default that takes Super+A
+        // and Super+S from GNOME's app grid and quick settings, and
+        // Super+Space from switching input sources.
+        const claimed = ['left', 'right', 'up', 'down'].flatMap(direction => [`grid-${direction}`, `grid-move-${direction}`])
+            .concat('grid-search').flatMap(key => this._settings.get_strv(key));
         for (const id of ['org.gnome.desktop.wm.keybindings', 'org.gnome.mutter.keybindings',
             'org.gnome.shell.keybindings', 'org.gnome.shell.extensions.tiling-assistant']) {
             const settings = this._schemaSettings(id);
@@ -42,7 +48,7 @@ export const gridWindows = {
                 if (value.get_type_string() !== 'as')
                     continue;
                 const keys = value.deep_unpack();
-                const filtered = keys.filter(k => !isGridShortcut(k));
+                const filtered = keys.filter(k => !isGridShortcut(k) && !claimed.some(c => sameShortcut(c, k)));
                 if (filtered.length !== keys.length)
                     set(settings, key, new GLib.Variant('as', filtered));
             }

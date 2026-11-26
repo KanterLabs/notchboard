@@ -9,6 +9,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Util from 'resource:///org/gnome/shell/misc/util.js';
 import {verificationCode} from './codes.js';
+import {pill} from './widgets.js';
 
 const POLICIES = [MessageTray.NotificationPolicy, MessageTray.NotificationGenericPolicy,
     MessageTray.NotificationApplicationPolicy];
@@ -152,6 +153,7 @@ export class NotificationBell {
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
                 this.button.add_style_pseudo_class('checked');
+                this._desktop.extensions?.closePanels();
             } else {
                 this.button.remove_style_pseudo_class('checked');
                 this._fresh.clear();
@@ -161,9 +163,7 @@ export class NotificationBell {
     }
 
     _pill(label, action) {
-        const button = new St.Button({label, style_class: 'notchboard-bell-pill', can_focus: true});
-        button.connect('clicked', action);
-        return button;
+        return pill(label, action);
     }
 
     _watch(source) {

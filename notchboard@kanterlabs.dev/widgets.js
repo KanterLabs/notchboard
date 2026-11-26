@@ -157,6 +157,8 @@ export function hasIcon(name) {
     }
 }
 
+export const iconOr = (name, fallback) => hasIcon(name) ? name : fallback;
+
 export function ellipsized(props) {
     const label = new St.Label(props);
     label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
