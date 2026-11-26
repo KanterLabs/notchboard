@@ -10,12 +10,15 @@ import subprocess
 import tempfile
 
 FILES = (
-    'runtime.js', 'desktop.js', 'desktopChrome.js', 'desktopLauncher.js',
+    'runtime.js', 'gridWindows.js', 'gridSlide.js', 'gridDiagnostics.js', 'gridMap.js',
+    'desktop.js', 'desktopChrome.js', 'desktopLauncher.js',
     'desktopNotch.js', 'islandEars.js', 'bell.js', 'calendarGrid.js', 'calendarMenu.js',
     'codes.js', 'codePrompt.js',
-    'airpods.js', 'battery.js', 'power.js', 'powerMenu.js', 'powerSession.js',
+    'airpods.js', 'airpodsPeek.js', 'airpodsProximity.js', 'airpodsRing.js', 'battery.js',
+    'power.js', 'powerMenu.js', 'powerSession.js',
     'powerSound.js', 'grid.js', 'extensions.js', 'extensionClient.js',
     'extensionState.js', 'extensionOfferState.js', 'extensionWidgets.js', 'widgets.js',
+    'shellCompat.js',
     'stylesheet.css', 'extensionWidgetStyles.css',
     'metadata.json', 'schemas/org.gnome.shell.extensions.notchboard.gschema.xml',
     'icons/notchboard-bell-symbolic.svg', 'icons/notchboard-bell-muted-symbolic.svg',

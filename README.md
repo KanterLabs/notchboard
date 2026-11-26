@@ -7,7 +7,7 @@
 **Every app on its own screen in a 2D grid, with two Dynamic Islands in place of the top bar.**
 
 [![CI](https://github.com/KanterLabs/notchboard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KanterLabs/notchboard/actions/workflows/ci.yml)
-![GNOME Shell](https://img.shields.io/badge/GNOME_Shell-49-4A86CF?logo=gnome&logoColor=white)
+![GNOME Shell](https://img.shields.io/badge/GNOME_Shell-49_%7C_50-4A86CF?logo=gnome&logoColor=white)
 ![GJS](https://img.shields.io/badge/GJS-ESM-F7DF1E?logo=javascript&logoColor=black)
 ![No build step](https://img.shields.io/badge/build_step-none-6d5efc)
 ![Tested headless](https://img.shields.io/badge/tested-real_headless_gnome--shell-2ea44f)
@@ -35,7 +35,7 @@ holds power, sound, the song that's playing, AirPods and the laptop battery.
 
 ## 🚀 Quick start
 
-Requires GNOME Shell 49 on Wayland.
+Requires GNOME Shell 49 or 50 on Wayland.
 
 ```sh
 git clone https://github.com/KanterLabs/notchboard.git

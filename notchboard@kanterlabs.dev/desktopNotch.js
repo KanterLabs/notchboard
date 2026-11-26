@@ -8,6 +8,7 @@ import {NotificationBell} from './bell.js';
 import {CalendarMenu} from './calendarMenu.js';
 import {CodePrompt} from './codePrompt.js';
 import {EAR, EDGE, HIDE_MARGIN, IslandEars} from './islandEars.js';
+import {chromeParams} from './shellCompat.js';
 
 // The top island owns the workspace, clock, notification and extension surfaces.
 export const desktopNotch = {
@@ -71,7 +72,7 @@ export const desktopNotch = {
                 this._queueConceal();
         });
         // The replacement panel must remain above fullscreen windows and popups.
-        Main.layoutManager.addTopChrome(this.notch, {affectsInputRegion: true, trackFullscreen: false});
+        Main.layoutManager.addTopChrome(this.notch, chromeParams(true));
         // Hung from the top edge like a notch, with ears into the bezel.
         this._ears = new IslandEars(this.notch, [
             {fill: [1, 0], place: (x, y) => [x - EAR, y]},
@@ -88,7 +89,7 @@ export const desktopNotch = {
                 this._queueConceal();
             }
         });
-        Main.layoutManager.addTopChrome(this._edge, {affectsInputRegion: true, trackFullscreen: false});
+        Main.layoutManager.addTopChrome(this._edge, chromeParams(true));
         this._updateClock();
     },
 

@@ -60,4 +60,4 @@ NOTCHBOARD_TEST_TILING=1 make test-shell
 NOTCHBOARD_TEST_TILING=1 NOTCHBOARD_TEST_DOCK=1 make test-shell
 ```
 
-Compatibility is deliberately limited to GNOME Shell 49, whose actual installed APIs were inspected. The live status endpoint verifies which runtime is active; isolated tests exercise real GTK windows, keyboard and pointer input, live updates, rollback and migration.
+Compatibility is deliberately limited to GNOME Shell 49 and 50, whose actual installed APIs were inspected. GNOME 50 is Wayland-only and dropped the X11 input-region option, so `shellCompat.js` passes it only on 49; chrome that must let clicks through is non-reactive on both. The live status endpoint verifies which runtime is active; isolated tests exercise real GTK windows, keyboard and pointer input, live updates, rollback and migration.

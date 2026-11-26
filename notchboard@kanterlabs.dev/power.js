@@ -9,6 +9,7 @@ import {EAR, EDGE, HIDE_MARGIN, IslandEars} from './desktop.js';
 import {powerSession} from './powerSession.js';
 import {powerSound} from './powerSound.js';
 import {powerMenu} from './powerMenu.js';
+import {chromeParams} from './shellCompat.js';
 
 // One MPRIS watcher per Shell session: its D-Bus proxies outlive a runtime, so
 // hot reloads reuse it rather than leaving a stale watcher behind each time.
@@ -100,7 +101,7 @@ export class PowerIsland {
             'notify::width', () => this.position(),
             'notify::height', () => this.position(),
             'notify::hover', () => this._queueConceal(), this);
-        Main.layoutManager.addTopChrome(this.notch, {affectsInputRegion: true, trackFullscreen: false});
+        Main.layoutManager.addTopChrome(this.notch, chromeParams(true));
         // Fills the bottom-left corner, with ears up the left edge and along the bottom.
         this._ears = new IslandEars(this.notch, [
             {fill: [0, 1], place: (x, y) => [x, y - EAR]},
@@ -115,7 +116,7 @@ export class PowerIsland {
                 this._queueConceal();
             }
         });
-        Main.layoutManager.addTopChrome(this._edge, {affectsInputRegion: true, trackFullscreen: false});
+        Main.layoutManager.addTopChrome(this._edge, chromeParams(true));
     }
 
     _morph(level) {

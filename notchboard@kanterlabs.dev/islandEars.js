@@ -1,5 +1,6 @@
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {chromeParams} from './shellCompat.js';
 
 export const EDGE = 2;
 export const EAR = 14;
@@ -27,7 +28,7 @@ export class IslandEars {
                 cr.$dispose();
             });
             ear.place = place;
-            Main.layoutManager.addTopChrome(ear, {affectsInputRegion: false, trackFullscreen: false});
+            Main.layoutManager.addTopChrome(ear, chromeParams(false));
             return ear;
         });
         island.connectObject(

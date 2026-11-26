@@ -6,6 +6,9 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Util from 'resource:///org/gnome/shell/misc/util.js';
+import {airpodsPeek} from './airpodsPeek.js';
+import {ProximityScanner} from './airpodsProximity.js';
+import {LOW, ring, text} from './airpodsRing.js';
 
 // EarPort's daemon owns the AirPods connection; the island only reads it and
 // forwards noise-control changes. Nothing is auto-started.
@@ -40,114 +43,8 @@ const MODELS = {
     'AirPods Max': 0x0A20, 'AirPods Max (USB-C)': 0x1F20,
 };
 const MODES = [['off', 'Off'], ['transparency', 'Transparency'], ['adaptive', 'Adaptive'], ['anc', 'Noise Cancel']];
-const LOW = 20;
-const GREEN = [0.19, 0.82, 0.35];
-const RED = [1, 0.23, 0.19];
-const SCAN_MS = 8000;
 const RESCAN_S = 300;
-const PEEK_MS = 3000;
 
-// Apple's proximity-pairing broadcast (manufacturer 0x004C, type 0x07) carries
-// each part's charge in 10% steps; 15 means that part is not reporting.
-export function decodeProximity(bytes) {
-    if (!bytes || bytes.length < 8 || bytes[0] !== 0x07)
-        return null;
-    const level = nibble => nibble <= 10 ? nibble * 10 : -1;
-    const flip = ((bytes[5] >> 4) & 0x02) === 0;
-    const high = bytes[6] >> 4, low = bytes[6] & 0x0f;
-    const charge = bytes[7] >> 4;
-    return {
-        model: bytes[3] << 8 | bytes[4],
-        left: level(flip ? high : low),
-        right: level(flip ? low : high),
-        case: level(bytes[7] & 0x0f),
-        chargingLeft: !!(charge & (flip ? 0x02 : 0x01)),
-        chargingRight: !!(charge & (flip ? 0x01 : 0x02)),
-        chargingCase: !!(charge & 0x04),
-    };
-}
-
-function dbusCall(bus, path, iface, method, args = null) {
-    return new Promise((resolve, reject) => bus.call('org.bluez', path, iface, method, args, null,
-        Gio.DBusCallFlags.NONE, -1, null, (connection, result) => {
-            try {
-                resolve(connection.call_finish(result));
-            } catch (error) {
-                reject(error);
-            }
-        }));
-}
-
-// Some AirPods (AirPods 4 here) never send battery over EarPort's connection,
-// so a short LE scan reads their own broadcast instead.
-export class ProximityScanner {
-    async scan(model) {
-        const bus = Gio.DBus.system;
-        const objects = async () => (await dbusCall(bus, '/', 'org.freedesktop.DBus.ObjectManager',
-            'GetManagedObjects')).recursiveUnpack()[0];
-        const adapter = Object.entries(await objects())
-            .find(([, ifaces]) => ifaces['org.bluez.Adapter1']?.Powered)?.[0];
-        if (!adapter)
-            return null;
-        await dbusCall(bus, adapter, 'org.bluez.Adapter1', 'SetDiscoveryFilter',
-            new GLib.Variant('(a{sv})', [{Transport: new GLib.Variant('s', 'le'),
-                DuplicateData: new GLib.Variant('b', true)}]));
-        await dbusCall(bus, adapter, 'org.bluez.Adapter1', 'StartDiscovery');
-        // BlueZ forgets RSSI once discovery stops, so read while scanning and
-        // stop as soon as the AirPods have been heard.
-        let best = null;
-        try {
-            for (let elapsed = 0; elapsed < SCAN_MS && !best; elapsed += 1000) {
-                await new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
-                    resolve();
-                    return GLib.SOURCE_REMOVE;
-                }));
-                for (const ifaces of Object.values(await objects())) {
-                    const device = ifaces['org.bluez.Device1'];
-                    const reading = decodeProximity(device?.ManufacturerData?.[0x004c]);
-                    if (!reading || (model && reading.model !== model))
-                        continue;
-                    if (!best || (device.RSSI ?? -127) > best.rssi)
-                        best = {...reading, rssi: device.RSSI ?? -127};
-                }
-            }
-        } finally {
-            await dbusCall(bus, adapter, 'org.bluez.Adapter1', 'StopDiscovery').catch(() => {});
-        }
-        return best;
-    }
-}
-
-function ring(size, width) {
-    const area = new St.DrawingArea({width: size, height: size, style_class: 'notchboard-pods-ring',
-        y_align: Clutter.ActorAlign.CENTER});
-    area.level = -1;
-    area.connect('repaint', () => {
-        const cr = area.get_context();
-        const [w, h] = area.get_surface_size();
-        const radius = Math.min(w, h) / 2 - width / 2;
-        cr.setLineWidth(width);
-        cr.setSourceRGBA(0.23, 0.23, 0.24, 1);
-        cr.arc(w / 2, h / 2, radius, 0, 2 * Math.PI);
-        cr.stroke();
-        if (area.level >= 0) {
-            cr.setSourceRGBA(...(area.level <= LOW ? RED : GREEN), 1);
-            cr.setLineCap(1);
-            cr.arc(w / 2, h / 2, radius, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.max(0.02, area.level / 100));
-            cr.stroke();
-        }
-        cr.$dispose();
-    });
-    area.setLevel = level => {
-        area.level = level;
-        area.queue_repaint();
-    };
-    return area;
-}
-
-const text = level => level >= 0 ? `${level}%` : '—';
-
-// AirPods battery and noise control in the island, from EarPort's daemon.
 export class AirPodsIndicator {
     constructor(desktop) {
         this._desktop = desktop;
@@ -276,37 +173,6 @@ export class AirPodsIndicator {
             Util.spawn(argv);
         });
         return button;
-    }
-
-    // A connect card that covers the island for a moment, as on iPhone.
-    _buildPeek() {
-        this._peek = new St.BoxLayout({style_class: 'notchboard-pods-peek', visible: false, opacity: 0});
-        const art = new St.Bin({style_class: 'notchboard-pods-peek-art',
-            child: new St.Icon({icon_name: 'audio-headphones-symbolic', icon_size: 34})});
-        this._peek.add_child(art);
-        const titles = new St.BoxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER, x_expand: true});
-        this._peekName = new St.Label({style_class: 'notchboard-pods-peek-name'});
-        this._peekStatus = new St.Label({style_class: 'notchboard-pods-status'});
-        titles.add_child(this._peekName);
-        titles.add_child(this._peekStatus);
-        this._peek.add_child(titles);
-        this._peekCells = {};
-        for (const [key, title] of [['left', 'L'], ['right', 'R'], ['case', 'Case']]) {
-            const cell = new St.BoxLayout({vertical: true, style_class: 'notchboard-pods-cell'});
-            const holder = new St.Widget({layout_manager: new Clutter.BinLayout(), x_align: Clutter.ActorAlign.CENTER});
-            const area = ring(34, 3.5);
-            const value = new St.Label({style_class: 'notchboard-pods-value',
-                x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
-            holder.add_child(area);
-            holder.add_child(value);
-            cell.add_child(holder);
-            const caption = new St.Label({text: title, style_class: 'notchboard-pods-caption',
-                x_align: Clutter.ActorAlign.CENTER});
-            cell.add_child(caption);
-            this._peek.add_child(cell);
-            this._peekCells[key] = {cell, area, value, caption, title};
-        }
-        Main.layoutManager.addTopChrome(this._peek, {affectsInputRegion: false, trackFullscreen: false});
     }
 
     _get(name) {
@@ -446,41 +312,6 @@ export class AirPodsIndicator {
         this._switch.state = !!this._get('ConversationalAwareness');
     }
 
-    showPeek() {
-        const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor || this._desktop._hidden() || Main.sessionMode.isLocked)
-            return;
-        const peek = this._peek;
-        peek.width = -1;
-        const [, natural] = peek.get_preferred_width(-1);
-        // Fully cover the island, which can be wider than the card.
-        const width = Math.max(natural, this._desktop.power.notch.width + 16);
-        peek.width = width;
-        const [, height] = peek.get_preferred_height(width);
-        peek.set_position(monitor.x + 6, monitor.y + monitor.height - height - 6);
-        peek.set_pivot_point(0, 1);
-        peek.remove_all_transitions();
-        // The island is added after this card, so raise the card over it.
-        peek.get_parent()?.set_child_above_sibling(peek, null);
-        peek.show();
-        peek.scale_x = peek.scale_y = 0.6;
-        const duration = this._desktop.owner._duration() ? 260 : 0;
-        // Only the scale overshoots; an overshooting opacity wraps and flashes.
-        peek.ease({scale_x: 1, scale_y: 1, duration, mode: Clutter.AnimationMode.EASE_OUT_BACK});
-        peek.ease({opacity: 255, duration, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-        if (this._peekId)
-            GLib.source_remove(this._peekId);
-        this._peekId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PEEK_MS, () => {
-            this._peekId = 0;
-            peek.ease({opacity: 0, scale_x: 0.6, scale_y: 0.6, duration: duration * 0.8,
-                mode: Clutter.AnimationMode.EASE_IN_CUBIC, onComplete: () => {
-                    if (!this._peekId)
-                        peek.hide();
-                }});
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
     destroy() {
         this._destroyed = true;
         this._cancellable.cancel();
@@ -495,3 +326,5 @@ export class AirPodsIndicator {
         this.button.destroy();
     }
 }
+
+Object.assign(AirPodsIndicator.prototype, airpodsPeek);
