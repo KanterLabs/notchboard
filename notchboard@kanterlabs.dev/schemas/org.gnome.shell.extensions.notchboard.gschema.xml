@@ -4,7 +4,8 @@
     <key name="restore-state" type="s"><default>''</default><summary>Recovery journal for settings owned by Notchboard</summary></key>
     <key name="grid-reset" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;BackSpace']</default><summary>Pack windows together and remove unused workspace rows</summary></key>
     <key name="grid-close-space" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;r']</default><summary>Close windows in the current workspace and return to its launcher</summary></key>
-    <key name="hosted-indicator" type="s"><default>'ai-usage@laptopconfig'</default><summary>Panel indicator moved into the island, by its status-area key; empty for none</summary></key>
+    <key name="hosted-indicator" type="s"><default>''</default><summary>Panel indicator moved into the island, by its status-area key; empty for none</summary></key>
+    <key name="ai-usage" type="as"><default>['claude', 'codex']</default><summary>AI plan usage shown in the island, by provider (claude, codex), in order; empty for none</summary></key>
     <key name="notch-hidden" type="b"><default>false</default><summary>Hide the island until the pointer touches the top edge</summary></key>
     <key name="grid-toggle-notch" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;h']</default><summary>Hide or show the island</summary></key>
     <key name="super-hold-ms" type="i"><default>200</default><range min="100" max="600"/><summary>How long Super is held before the map shows; a shorter press is a tap, which opens search</summary></key>

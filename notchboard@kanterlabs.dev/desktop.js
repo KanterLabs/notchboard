@@ -100,6 +100,7 @@ export class GridDesktop {
         if (Main.sessionMode.isLocked) {
             this.bell.menu.close();
             this.calendar.menu.close();
+            this.aiUsage.menu.close();
             this.airpods.menu.close();
             this.power.menu.close();
             this.extensions?.closePanels();
@@ -183,6 +184,7 @@ export class GridDesktop {
         this.power.destroy();
         this.bell.destroy();
         this.calendar.destroy();
+        this.aiUsage.destroy();
         this.codePrompt.destroy();
         this.notch.destroy();
         this._wallClock = this._clockSettings = null;

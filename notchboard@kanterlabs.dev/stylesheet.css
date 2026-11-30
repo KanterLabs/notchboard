@@ -1,6 +1,7 @@
 @import url("extensionWidgetStyles.css");
 @import url("powerStyles.css");
 @import url("spotlightStyles.css");
+@import url("aiUsageStyles.css");
 
 /* The map and launcher share the islands' palette: pure black, iOS greys. */
 .notchboard-map {

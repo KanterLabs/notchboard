@@ -176,6 +176,7 @@ export class ExtensionHost {
             desktop.airpods.menu.close();
             desktop.power.menu.close();
             desktop._ai?.indicator.menu?.close();
+            desktop.aiUsage?.menu.close();
         }
     }
 

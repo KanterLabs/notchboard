@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import GnomeDesktop from 'gi://GnomeDesktop';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {AiUsageMenu} from './aiUsageMenu.js';
 import {NotificationBell} from './bell.js';
 import {CalendarMenu} from './calendarMenu.js';
 import {CodePrompt} from './codePrompt.js';
@@ -35,6 +36,8 @@ export const desktopNotch = {
         this.calendar = new CalendarMenu(this);
         this._clockLabel = this.calendar.timeLabel;
         compact.add_child(this.calendar.button);
+        this.aiUsage = new AiUsageMenu(this);
+        compact.add_child(this.aiUsage.button);
         this._aiSlot = new St.BoxLayout({style_class: 'notchboard-ai', y_align: Clutter.ActorAlign.CENTER});
         this._aiPlaceholder = new St.Label({text: 'AI usage', style_class: 'notchboard-ai-placeholder',
             y_align: Clutter.ActorAlign.CENTER});
@@ -108,7 +111,8 @@ export const desktopNotch = {
     },
 
     _menuOpen() {
-        return !!(this._ai?.indicator.menu?.isOpen || this.bell?.menu.isOpen || this.calendar?.menu.isOpen ||
+        return !!(this._ai?.indicator.menu?.isOpen || this.aiUsage?.menu.isOpen || this.bell?.menu.isOpen ||
+            this.calendar?.menu.isOpen ||
             this.extensions?.panelOpen('notch'));
     },
 
@@ -125,6 +129,7 @@ export const desktopNotch = {
         if (hide) {
             this.bell.menu.close();
             this.calendar.menu.close();
+            this.aiUsage.menu.close();
             this.airpods.menu.close();
             this.power.menu.close();
             this._ai?.indicator.menu?.close();

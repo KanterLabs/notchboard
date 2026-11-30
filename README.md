@@ -95,8 +95,15 @@ window, setting, shortcut, dock and the top bar back the way they were.
   briefly expands the notch with a **Copy code** button, a countdown and a
   “Copied” confirmation. Works with Gmail in Chrome when the code is in its
   desktop notification preview.
-- **One panel indicator of your choice** can live in the notch (by default the
-  AI Usage indicator, if installed).
+- **AI plan usage.** Claude and Codex each show their logo inside a ring of
+  what is left in their tightest window: green, then amber with a countdown
+  to the reset at 25% left, then red. A click drops a card with every window,
+  its reset, and a pace tick marking what would be left if usage were spread
+  evenly. It reads the sign-ins `claude` and `codex` already keep (in
+  `~/.claude` and `~/.codex`, or `CLAUDE_CONFIG_DIR` and `CODEX_HOME`), never
+  writes or stores them, and a provider you are not signed in to stays hidden.
+- **One panel indicator of your choice** can also live in the notch, by its
+  status-area key (`hosted-indicator`).
 
 <img alt="Notification list dropping down from the bell" src="docs/assets/notifications.png" width="520">
 
@@ -165,7 +172,8 @@ gsettings --schemadir $schemas list-recursively org.gnome.shell.extensions.notch
 | --- | --- | --- |
 | `animation-ms` | `280` | Workspace switch duration; GNOME's reduced-motion setting is respected |
 | `notch-hidden` | `false` | Hide both islands until the pointer touches their edge |
-| `hosted-indicator` | `'ai-usage@laptopconfig'` | Panel indicator shown in the notch, by status-area key; empty for none |
+| `ai-usage` | `['claude', 'codex']` | AI plan usage shown in the notch, by provider, in order; empty for none |
+| `hosted-indicator` | `''` | Panel indicator shown in the notch, by status-area key; empty for none |
 | `super-hold-ms` | `200` | How long `Super` is held before the map shows; a shorter press is a tap |
 | `search-web-url` | `'https://duckduckgo.com/?q=%s'` | Web search used by search, with `%s` for the query; empty for no web results |
 | `grid-*` | see [Shortcuts](#shortcuts) | Keybindings |
@@ -213,3 +221,7 @@ background; the screenshots in `docs/assets` are cropped from such a run.
 ## License
 
 [MIT](LICENSE) © KanterLabs
+
+The Claude and OpenAI logos in `icons/` come from [Simple Icons](https://simpleicons.org)
+(CC0) and identify those services only. They are trademarks of Anthropic and
+OpenAI, are not covered by the MIT license, and imply no endorsement.

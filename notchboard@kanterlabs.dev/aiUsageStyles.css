@@ -1,0 +1,67 @@
+/* AI plan usage: logo rings in the notch, a black card of windows beneath. */
+.notchboard-ai-button { height: 24px; padding: 0 7px; border-radius: 12px; }
+.notchboard-ai-button:hover, .notchboard-ai-button:focus { background-color: rgba(255, 255, 255, 0.1); }
+.notchboard-ai-button:checked { background-color: #3a3a3c; }
+.notchboard-ai-box { spacing: 12px; }
+.notchboard-ai-item { spacing: 5px; }
+.notchboard-ai-logo { icon-size: 12px; color: #ffffff; }
+.notchboard-ai-logo.claude { color: #d97757; }
+.notchboard-ai-logo.header { icon-size: 15px; }
+.notchboard-ai-value {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffffff;
+    font-feature-settings: "tnum";
+}
+.notchboard-ai-value.high { color: #ffb340; }
+.notchboard-ai-value.critical { color: #ff453a; }
+.notchboard-ai-value.dim { color: #8e8e93; font-weight: normal; }
+.notchboard-ai-value.stale { color: #8e8e93; }
+.notchboard-ai-detail { font-size: 12px; color: #8e8e93; font-feature-settings: "tnum"; }
+
+.notchboard-ai-menu { -arrow-rise: 0px; -boxpointer-gap: 6px; }
+.notchboard-ai-menu .popup-menu-content {
+    padding: 12px 14px 10px 14px;
+    border: none;
+    border-radius: 22px;
+    background-color: #000000;
+    box-shadow: 0 14px 40px 0 rgba(0, 0, 0, 0.6);
+}
+.notchboard-ai-panel { spacing: 4px; color: #ffffff; }
+.notchboard-ai-sections { spacing: 14px; }
+.notchboard-ai-section { spacing: 7px; }
+.notchboard-ai-header { spacing: 7px; padding-bottom: 2px; }
+.notchboard-ai-name { font-size: 13px; font-weight: bold; }
+.notchboard-ai-plan {
+    font-size: 10px;
+    font-weight: bold;
+    color: #c7c7cc;
+    background-color: #1c1c1e;
+    border-radius: 6px;
+    padding: 2px 6px;
+}
+.notchboard-ai-row { spacing: 10px; }
+.notchboard-ai-row-label { width: 112px; font-size: 11.5px; color: #c7c7cc; }
+.notchboard-ai-row-percent {
+    width: 62px;
+    font-size: 11.5px;
+    font-weight: bold;
+    text-align: right;
+    font-feature-settings: "tnum";
+}
+.notchboard-ai-row-percent.high { color: #ffb340; }
+.notchboard-ai-row-percent.critical { color: #ff453a; }
+.notchboard-ai-row-reset {
+    width: 82px;
+    font-size: 10.5px;
+    color: #8e8e93;
+    text-align: right;
+    font-feature-settings: "tnum";
+}
+.notchboard-ai-track { background-color: #2c2c2e; border-radius: 3px; }
+.notchboard-ai-fill { background-color: #e5e5ea; border-radius: 3px; }
+.notchboard-ai-fill.claude { background-color: #d97757; }
+.notchboard-ai-pace { background-color: rgba(255, 255, 255, 0.8); border-radius: 1px; }
+.notchboard-ai-status { font-size: 11px; color: #8e8e93; }
+.notchboard-ai-footer { spacing: 8px; padding-top: 8px; border-top: 1px solid #1c1c1e; margin-top: 8px; }
+.notchboard-ai-updated { font-size: 10.5px; color: #8e8e93; }
