@@ -1,10 +1,10 @@
 <div align="center">
 
-<img alt="Notchboard: a black notch hung from the top edge, a corner island in the bottom left with the playing song and AirPods battery, and an empty workspace's app launcher" src="docs/assets/launchpad.png" width="720">
+<img alt="Notchboard on GNOME with the live three-column workspace grid open and the corner island expanded" src="docs/assets/workspace-grid.webp" width="720">
 
 <br>
 
-**Every app on its own screen in a 2D grid, with two Dynamic Islands in place of the top bar.**
+**One app per screen. A live workspace grid for GNOME.**
 
 [![CI](https://github.com/KanterLabs/notchboard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KanterLabs/notchboard/actions/workflows/ci.yml)
 ![GNOME Shell](https://img.shields.io/badge/GNOME_Shell-49_%7C_50-4A86CF?logo=gnome&logoColor=white)
@@ -76,7 +76,8 @@ window, setting, shortcut, dock and the top bar back the way they were.
   else GNOME's search providers offer, with a web search last. `Enter` opens
   the top result.
 
-<img alt="The Notchboard map: a three-column grid of live window thumbnails with empty cells" src="docs/assets/map.png" width="360">
+<img alt="An empty Notchboard workspace with the app launcher open, the notch at the top, and the corner island at the bottom left" src="docs/assets/launchpad.png" width="720">
+
 ### The notch
 
 <img alt="The notch hung from the top edge: grid dots, clock, AI usage readings and a notification bell" src="docs/assets/island.png" width="520">
