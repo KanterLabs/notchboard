@@ -41,7 +41,8 @@ jobs:
             fedora: 43
           - check: headless-shell (GNOME 50)
             fedora: 44
-    runs-on: homelab
+    # A long integration suite: the heavy ActionRunners profile.
+    runs-on: homelab-heavy
     timeout-minutes: 25
     container:
       image: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
