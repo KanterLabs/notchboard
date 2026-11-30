@@ -4,9 +4,12 @@ import GLib from 'gi://GLib';
 import GnomeDesktop from 'gi://GnomeDesktop';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {AiUsageMenu} from './aiUsageMenu.js';
 import {NotificationBell} from './bell.js';
+import {CalendarMenu} from './calendarMenu.js';
 import {CodePrompt} from './codePrompt.js';
 import {EAR, EDGE, HIDE_MARGIN, IslandEars} from './islandEars.js';
+import {chromeParams} from './shellCompat.js';
 
 // The top island owns the workspace, clock, notification and extension surfaces.
 export const desktopNotch = {
@@ -30,9 +33,11 @@ export const desktopNotch = {
         this._gridButton.set_child(this._mini);
         this._gridButton.connect('clicked', () => this.owner.toggleGrid());
         compact.add_child(this._gridButton);
-        this._clockLabel = new St.Label({style_class: 'notchboard-clock',
-            y_align: Clutter.ActorAlign.CENTER, accessible_name: 'Current time'});
-        compact.add_child(this._clockLabel);
+        this.calendar = new CalendarMenu(this);
+        this._clockLabel = this.calendar.timeLabel;
+        compact.add_child(this.calendar.button);
+        this.aiUsage = new AiUsageMenu(this);
+        compact.add_child(this.aiUsage.button);
         this._aiSlot = new St.BoxLayout({style_class: 'notchboard-ai', y_align: Clutter.ActorAlign.CENTER});
         this._aiPlaceholder = new St.Label({text: 'AI usage', style_class: 'notchboard-ai-placeholder',
             y_align: Clutter.ActorAlign.CENTER});
@@ -70,7 +75,7 @@ export const desktopNotch = {
                 this._queueConceal();
         });
         // The replacement panel must remain above fullscreen windows and popups.
-        Main.layoutManager.addTopChrome(this.notch, {affectsInputRegion: true, trackFullscreen: false});
+        Main.layoutManager.addTopChrome(this.notch, chromeParams(true));
         // Hung from the top edge like a notch, with ears into the bezel.
         this._ears = new IslandEars(this.notch, [
             {fill: [1, 0], place: (x, y) => [x - EAR, y]},
@@ -87,7 +92,7 @@ export const desktopNotch = {
                 this._queueConceal();
             }
         });
-        Main.layoutManager.addTopChrome(this._edge, {affectsInputRegion: true, trackFullscreen: false});
+        Main.layoutManager.addTopChrome(this._edge, chromeParams(true));
         this._updateClock();
     },
 
@@ -106,7 +111,9 @@ export const desktopNotch = {
     },
 
     _menuOpen() {
-        return !!(this._ai?.indicator.menu?.isOpen || this.bell?.menu.isOpen || this.extensions?.panelOpen('notch'));
+        return !!(this._ai?.indicator.menu?.isOpen || this.aiUsage?.menu.isOpen || this.bell?.menu.isOpen ||
+            this.calendar?.menu.isOpen ||
+            this.extensions?.panelOpen('notch'));
     },
 
     // Every menu in either island, for the live card, which gives way to all
@@ -121,6 +128,8 @@ export const desktopNotch = {
         const hide = !this._hidden();
         if (hide) {
             this.bell.menu.close();
+            this.calendar.menu.close();
+            this.aiUsage.menu.close();
             this.airpods.menu.close();
             this.power.menu.close();
             this._ai?.indicator.menu?.close();
@@ -136,12 +145,34 @@ export const desktopNotch = {
             GLib.source_remove(this._concealId);
         this._concealId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
             this._concealId = 0;
-            if (this._peek && !this._edge.hover && !this.notch.hover && !this._menuOpen()) {
+            if (this._destroyed)
+                return GLib.SOURCE_REMOVE;
+            if (this._peek && !this._edge.hover && !this.notch.hover && !this._menuOpen() && !this.summoned()) {
                 this._peek = false;
                 this._syncReveal();
             }
             return GLib.SOURCE_REMOVE;
         });
+    },
+
+    // The map and search hang from the notch.
+    summoned() {
+        return !!this.owner._map || !!this.spotlight?.visible;
+    },
+
+    // So while either is up, hidden islands come out as a peek, and tuck away
+    // like any other peek once both have closed.
+    syncSummon() {
+        if (this._destroyed)
+            return;
+        if (!this.summoned()) {
+            this._queueConceal();
+            this.power.queueConceal();
+        } else if (this._hidden() && !Main.sessionMode.isLocked) {
+            this._peek = true;
+            this.power.peek();
+            this._syncReveal();
+        }
     },
 
     // Slides the island up out of view when hidden; once off screen it is
@@ -185,7 +216,8 @@ export const desktopNotch = {
     },
 
     // Open while hovered or briefly after a workspace switch; an open AI or
-    // notification menu keeps the drawer shut so it never covers the menu.
+    // notification menu keeps the drawer shut so it never covers the menu, and
+    // the map and search keep it shut beneath them.
     _syncIsland() {
         if (this._destroyed)
             return;
@@ -194,11 +226,11 @@ export const desktopNotch = {
         if (this._menuOpen() && this.codePrompt?.active)
             this.codePrompt.dismiss();
         // An extension's live card never shares the space under the notch.
-        if ((this._anyMenuOpen() || this.owner._map) && this.extensions?.card.active)
+        if ((this._anyMenuOpen() || this.owner._map || this.spotlight?.visible) && this.extensions?.card.active)
             this.extensions.card.close('dismissed');
         const open = this.revealed && (this.notch.hover || GLib.get_monotonic_time() < this._pulseUntil) &&
             !this._menuOpen() && !this.codePrompt?.active && !this.extensions?.card.active &&
-            !this.owner._map && !Main.sessionMode.isLocked;
+            !this.owner._map && !this.spotlight?.visible && !Main.sessionMode.isLocked;
         if (open === this.expanded)
             return;
         this.expanded = open;
@@ -246,6 +278,9 @@ export const desktopNotch = {
         const now = GLib.DateTime.new_now_local();
         const twelve = this._clockSettings.get_string('clock-format') === '12h';
         this._clockLabel.text = now.format(twelve ? '%-l:%M %p' : '%H:%M');
+        this.calendar.dateLabel.text = now.format('%a %-d');
+        this.calendar.button.accessible_name = `Calendar, ${now.format('%A, %B %-d')}`;
+        this.calendar.tick(new Date());
         this._positionNotch();
     },
 

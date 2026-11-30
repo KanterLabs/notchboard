@@ -3,6 +3,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {COLUMNS, nearestEmpty, shortName} from './grid.js';
+import {chromeParams} from './shellCompat.js';
 
 // The workspace launchpad builds and filters applications, then opens them in a cell.
 export const desktopLauncher = {
@@ -76,7 +77,7 @@ export const desktopLauncher = {
         this.launcher.add_child(this._launcherFooter);
         // sync() owns visibility. Shell's fullscreen tracking also forces actors
         // visible on exit, even when their workspace is still occupied.
-        Main.layoutManager.addChrome(this.launcher, {affectsInputRegion: true, trackFullscreen: false});
+        Main.layoutManager.addChrome(this.launcher, chromeParams(true));
         // GNOME's window_group also paints wallpaper: the empty-workspace
         // launcher must sit above it. sync() hides it on occupied workspaces.
         Main.uiGroup.set_child_above_sibling(this.launcher, global.window_group);

@@ -3,7 +3,7 @@ import Gio from 'gi://Gio';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 
-export async function checkStartup({wait, check, fixture}) {
+export async function checkStartup({wait, check, fixture, wmBindings}) {
     await wait(2500);
     Main.overview.hide();
     await wait(500);
@@ -11,7 +11,11 @@ export async function checkStartup({wait, check, fixture}) {
     check(extension?.state === 1, `Extension ACTIVE: state=${extension?.state}, error=${extension?.error}`);
     const grid = extension.stateObj._runtime;
     const journal = JSON.parse(grid._settings.get_string('restore-state'));
-    check(grid._bindings.length === 11, 'All eleven shortcuts registered');
+    check(grid._bindings.length === 12, 'All twelve shortcuts registered');
+    check(journal.some(entry => entry.key === 'switch-input-source') &&
+        !wmBindings.get_strv('switch-input-source').includes('<Super>space') &&
+        wmBindings.get_strv('switch-input-source').includes('XF86Keyboard'),
+    `Super + Space is claimed from GNOME's input switching, leaving its other key: ${wmBindings.get_strv('switch-input-source')}`);
     check(global.workspace_manager.layout_columns === 3, 'Native layout has three columns');
     const desktop = grid._desktop;
     check(desktop.notch.visible, 'Workspace notch is visible');

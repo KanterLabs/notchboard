@@ -11,7 +11,7 @@ const INTERFACE = `<node><interface name="org.freedesktop.UPower.Device">
   <property name="TimeToFull" type="x" access="read"/>
 </interface></node>`;
 // UPower device states and the battery device type.
-const CHARGING = 1, FULL = 4, PENDING_CHARGE = 5;
+const UNKNOWN = 0, CHARGING = 1, FULL = 4, PENDING_CHARGE = 5;
 const BATTERY = 2;
 const LOW = 20;
 
@@ -23,18 +23,14 @@ function duration(seconds) {
     return rest ? `${hours} h ${rest} min` : `${hours} h`;
 }
 
-// A hairline along the bottom of the island whose length is the laptop's
-// charge, coloured like iPhone's battery: white, green on power, red when low.
-export class BatteryLine {
+// The laptop's charge from UPower, for the power menu's label and the bar in
+// the corner island's glance, coloured like iPhone's battery: white, green on
+// power, red when low.
+export class Battery {
     constructor(desktop) {
         this._desktop = desktop;
         this.reading = null;
-        this.track = new St.Widget({style_class: 'notchboard-battery', x_expand: true, visible: false,
-            layout_manager: new Clutter.BinLayout(),
-            accessible_name: 'Battery'});
-        this.fill = new St.Widget({style_class: 'notchboard-battery-fill', x_expand: true});
-        this.fill.set_pivot_point(0, 0.5);
-        this.track.add_child(this.fill);
+        this.tone = '';
         this.label = new St.Label({style_class: 'notchboard-notch-label', visible: false,
             y_align: Clutter.ActorAlign.CENTER});
         const info = Gio.DBusNodeInfo.new_for_xml(INTERFACE).interfaces[0];
@@ -68,27 +64,50 @@ export class BatteryLine {
         if (this._destroyed)
             return;
         this.reading = reading;
-        this.track.visible = this.label.visible = !!reading;
+        this.label.visible = !!reading;
         if (!reading)
             return;
         const percent = Math.round(reading.percentage);
         const powered = [CHARGING, FULL, PENDING_CHARGE].includes(reading.state);
-        this.fill.set_style_class_name(`notchboard-battery-fill${powered ? ' charging' : percent <= LOW ? ' low' : ''}`);
-        const time = reading.state === CHARGING && reading.timeToFull > 0 ? ` · ${duration(reading.timeToFull)} to full`
-            : !powered && reading.timeToEmpty > 0 ? ` · ${duration(reading.timeToEmpty)} left` : '';
-        this.label.text = `${powered && reading.state !== CHARGING ? 'Plugged in' : reading.state === CHARGING
-            ? 'Charging' : 'Battery'} ${percent}%${time}`;
-        this.track.accessible_name = this.label.text;
-        this._layout();
+        // Plugging in or out, between known readings. Unknown states, which
+        // some batteries report for a moment, change nothing.
+        let change = '';
+        if (reading.state !== UNKNOWN) {
+            if (this._powered !== undefined && powered !== this._powered)
+                change = powered ? 'plugged' : 'unplugged';
+            this._powered = powered;
+        }
+        this.tone = powered ? 'charging' : percent <= LOW ? 'low' : '';
+        const estimate = this.estimate();
+        const time = estimate ? ` · ${estimate}` : '';
+        this.label.text = `${this.status()} ${percent}%${time}`;
+        this._desktop.power?.batteryChanged(change);
     }
 
-    _layout() {
-        if (!this.reading || this._destroyed)
-            return;
-        const fraction = Math.max(0, Math.min(1, this.reading.percentage / 100));
-        // A width request on the child becomes the track's minimum width,
-        // preventing the island from shrinking after media/volume expansion.
-        this.fill.scale_x = fraction;
+    // What the power supply is doing, in a word or two.
+    status() {
+        const state = this.reading?.state;
+        return state === CHARGING ? 'Charging' : [FULL, PENDING_CHARGE].includes(state) ? 'Plugged in' : 'Battery';
+    }
+
+    // Time until empty, or until full while charging; empty until UPower has
+    // an estimate, and on power once charged.
+    estimate() {
+        const reading = this.reading;
+        if (reading?.state === CHARGING && reading.timeToFull > 0)
+            return `${duration(reading.timeToFull)} to full`;
+        if (reading && ![CHARGING, FULL, PENDING_CHARGE].includes(reading.state) && reading.timeToEmpty > 0)
+            return `${duration(reading.timeToEmpty)} left`;
+        return '';
+    }
+
+    // GNOME's own battery icon for the reading, as the top bar would show it.
+    iconName() {
+        const {percentage, state} = this.reading ?? {};
+        if (state === FULL)
+            return 'battery-level-100-charged-symbolic';
+        const level = 10 * Math.floor(Math.max(0, Math.min(100, percentage ?? 0)) / 10);
+        return `battery-level-${level}${state === CHARGING ? '-charging' : ''}-symbolic`;
     }
 
     destroy() {
@@ -96,7 +115,6 @@ export class BatteryLine {
         this._cancellable.cancel();
         this._proxy?.disconnectObject(this);
         this._proxy = null;
-        this.track.destroy();
         this.label.destroy();
     }
 }

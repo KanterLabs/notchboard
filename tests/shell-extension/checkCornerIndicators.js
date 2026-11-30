@@ -3,29 +3,21 @@ import GLib from 'gi://GLib';
 
 export async function checkCornerIndicators({desktop, wait, power, check, capture, center, clickActor}) {
     const battery = desktop.battery;
+    const pillHeight = power.notch.height;
     battery.setReading({percentage: 50, state: 2, timeToEmpty: 5400, timeToFull: 0});
     await wait(150);
-    const [, trackY] = battery.track.get_transformed_position();
-    const [, islandY] = power.notch.get_transformed_position();
-    check(battery.track.visible && power.notch.get_last_child() === battery.track &&
-        !desktop.notch.contains(battery.track) && power.menu.actor.contains(battery.label) &&
-        Math.abs(battery.fill.get_transformed_size()[0] - battery.track.get_transformed_size()[0] / 2) <= 1 &&
-        battery.track.width >= power.notch.width - 40 &&
-        trackY + battery.track.height <= islandY + power.notch.height &&
-        battery.label.text === 'Battery 50% · 1 h 30 min left',
-    `Battery line spans only the lower island at its charge: ${battery.fill.width}/${battery.track.width}/${power.notch.width} ${battery.label.text}`);
-    await capture('battery-line');
+    check(power.notch.height === pillHeight && power.menu.actor.contains(battery.label) &&
+        battery.tone === '' && battery.label.text === 'Battery 50% · 1 h 30 min left',
+    `The battery leaves the pill alone and is named in the power menu: ${power.notch.height}/${pillHeight} ${battery.label.text}`);
     battery.setReading({percentage: 15, state: 2, timeToEmpty: 1200, timeToFull: 0});
     await wait(100);
-    check(battery.fill.has_style_class_name('low') &&
-        Math.abs(battery.fill.get_transformed_size()[0] - battery.track.get_transformed_size()[0] * 0.15) <= 1,
-        `Battery line turns red when low: ${battery.fill.get_style_class_name()} ${battery.fill.width}/${battery.track.width}`);
+    check(battery.tone === 'low', `A low battery is red: ${battery.tone}`);
     battery.setReading({percentage: 60, state: 1, timeToEmpty: 0, timeToFull: 1800});
     await wait(100);
-    check(battery.fill.has_style_class_name('charging') && battery.label.text === 'Charging 60% · 30 min to full',
-        'Battery line turns green while charging');
+    check(battery.tone === 'charging' && battery.label.text === 'Charging 60% · 30 min to full',
+        'A charging battery is green');
     battery.setReading(null);
-    check(!battery.track.visible && !battery.label.visible, 'No battery line without a laptop battery');
+    check(!battery.label.visible, 'No battery reading without a laptop battery');
     battery._read();
     const pods = desktop.airpods;
     check(!pods.button.visible && !pods.connected, 'AirPods stay out of the island while EarPort is absent');

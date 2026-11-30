@@ -2,16 +2,18 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import Graphene from 'gi://Graphene';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
-import St from 'gi://St';
 
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {WorkspaceGroup} from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
-import {COLUMNS, MAX_CELLS, neighbor, nearestEmpty, capacity, isGridShortcut} from './grid.js';
+import {COLUMNS} from './grid.js';
 import {GridDesktop} from './desktop.js';
+import {gridDiagnostics} from './gridDiagnostics.js';
+import {gridMap} from './gridMap.js';
+import {gridSlide} from './gridSlide.js';
+import {gridSuper} from './gridSuper.js';
+import {gridWindows} from './gridWindows.js';
 
 export default class Notchboard extends Extension {
     enable() {
@@ -75,6 +77,14 @@ export default class Notchboard extends Extension {
             if (notch === Meta.KeyBindingAction.NONE)
                 throw new Error('Could not register grid-toggle-notch');
             this._bindings.push('grid-toggle-notch');
+            // Also live while search itself is open, so the shortcut closes it.
+            const search = Main.wm.addKeybinding('grid-search', this._settings,
+                Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
+                () => this.toggleSearch());
+            if (search === Meta.KeyBindingAction.NONE)
+                throw new Error('Could not register grid-search');
+            this._bindings.push('grid-search');
             // Keep the native handler available for disable(), but use key-down
             // accelerators: Mutter's overlay-key signal arrives on release.
             this._overlayHandler = GObject.signal_handler_find(global.display, {signalId: 'overlay-key'});
@@ -93,7 +103,9 @@ export default class Notchboard extends Extension {
                             throw new Error(`Could not register ${key}`);
                         const name = Meta.external_binding_name_for_action(action);
                         this._superActions.set(action, name);
-                        Main.wm.allowKeybinding(name, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW);
+                        // In a popup too: a tap closes search, which is one.
+                        Main.wm.allowKeybinding(name, Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW |
+                            Shell.ActionMode.POPUP);
                     }
                     this._readyResolve?.(true);
                     this._readyResolve = null;
@@ -103,21 +115,10 @@ export default class Notchboard extends Extension {
                     throw error;
                 }
             }, GLib.PRIORITY_LOW);
+            this._idle = global.backend.get_core_idle_monitor();
             this._connect(global.display, 'accelerator-activated', (_display, action) => {
-                if (!this._superActions.has(action) || this._superHeld)
-                    return;
-                this._superHeld = true;
-                this._watchSuperRelease();
-                this._superWasPinned = !!this._map && !!this._mapPinned;
-                if (Main.actionMode === Shell.ActionMode.NORMAL)
-                    this._peekGrid();
-                else if (Main.overview.visible) {
-                    Main.overview.hide();
-                    this._later(300, () => {
-                        if (this._superHeld && Main.actionMode === Shell.ActionMode.NORMAL)
-                            this._peekGrid();
-                    });
-                }
+                if (this._superActions.has(action) && !this._superHeld)
+                    this._superPressed();
             });
             this._connect(Main.wm._shellwm, 'filter-keybinding', (_wm, binding) => {
                 if ([...this._superActions.values()].includes(binding.get_name()))
@@ -287,327 +288,10 @@ export default class Notchboard extends Extension {
         this._settings.set_string('restore-state', '');
     }
 
-    _configure() {
-        // Recover our original settings even after an interrupted Shell process.
-        this._restoreSettings();
-        this._journal = [];
-        const set = (settings, key, value) => {
-            const old = settings.get_value(key);
-            if (old.equal(value))
-                return;
-            this._journal.push({schema: settings.schema_id, key,
-                user: settings.get_user_value(key)?.print(true) ?? null,
-                applied: value.print(true)});
-            this._settings.set_string('restore-state', JSON.stringify(this._journal));
-            settings.set_value(key, value);
-        };
-        this._setOwned = set;
-        this._prefs = new Gio.Settings({schema_id: 'org.gnome.desktop.wm.preferences'});
-        set(new Gio.Settings({schema_id: 'org.gnome.mutter'}), 'dynamic-workspaces',
-            new GLib.Variant('b', false));
-        set(new Gio.Settings({schema_id: 'org.gnome.mutter'}), 'workspaces-only-on-primary',
-            new GLib.Variant('b', false));
-        // Release Mutter's standalone overlay binding for our press/release
-        // accelerators. Super+arrow and other chord bindings still work.
-        set(new Gio.Settings({schema_id: 'org.gnome.mutter'}), 'overlay-key',
-            new GLib.Variant('s', ''));
-        for (const id of ['org.gnome.desktop.wm.keybindings', 'org.gnome.mutter.keybindings',
-            'org.gnome.shell.keybindings', 'org.gnome.shell.extensions.tiling-assistant']) {
-            const settings = this._schemaSettings(id);
-            if (!settings)
-                continue;
-            for (const key of settings.settings_schema.list_keys()) {
-                const value = settings.get_value(key);
-                if (value.get_type_string() !== 'as')
-                    continue;
-                const keys = value.deep_unpack();
-                const filtered = keys.filter(k => !isGridShortcut(k));
-                if (filtered.length !== keys.length)
-                    set(settings, key, new GLib.Variant('as', filtered));
-            }
-        }
-    }
-
-    _setCount(count) {
-        count = Math.min(MAX_CELLS, count);
-        // Keep a single original value while updating the owned value on growth.
-        const entry = this._journal.find(e => e.schema === this._prefs.schema_id && e.key === 'num-workspaces');
-        if (entry) {
-            entry.applied = new GLib.Variant('i', count).print(true);
-            this._settings.set_string('restore-state', JSON.stringify(this._journal));
-            this._prefs.set_int('num-workspaces', count);
-        } else {
-            this._setOwned(this._prefs, 'num-workspaces', new GLib.Variant('i', count));
-        }
-        // Mutter updates settings asynchronously; allocate synchronously for new windows.
-        while (global.workspace_manager.n_workspaces < count)
-            global.workspace_manager.append_new_workspace(false, global.get_current_time());
-    }
-
-    _eligible(window) {
-        return window && window.get_window_type() === Meta.WindowType.NORMAL &&
-            !window.get_transient_for() && !window.is_override_redirect() &&
-            !window.is_skip_taskbar() && !window.is_on_all_workspaces();
-    }
-
-    _occupied(except = null) {
-        const occupied = new Set();
-        for (const actor of global.get_window_actors()) {
-            const window = actor.meta_window;
-            if (window !== except && this._eligible(window) && window.get_workspace())
-                occupied.add(window.get_workspace().index());
-        }
-        return occupied;
-    }
-
-    _queueWindow(window) {
-        this._pending.add(window);
-        const actor = window.get_compositor_private();
-        if (actor) {
-            const id = actor.connect('first-frame', () => {
-                actor.disconnect(id);
-                this._signals = this._signals.filter(([object, signal]) => object !== actor || signal !== id);
-                // first-frame is emitted during paint. Switching workspaces
-                // here would violate Mutter's frame accounting; defer it.
-                this._later(0, () => {
-                    if (this._pending.delete(window) && window.get_compositor_private())
-                        this._place(window, true);
-                    this._queueDesktopSync();
-                });
-            });
-            this._signals.push([actor, id]);
-            const destroyId = actor.connect('destroy', () => {
-                this._pending.delete(window);
-                this._signals = this._signals.filter(([object]) => object !== actor);
-                this._queueDesktopSync();
-            });
-            this._signals.push([actor, destroyId]);
-        }
-        // Bounded fallback for clients whose first frame already arrived.
-        this._later(200, () => {
-            if (this._pending.delete(window) && window.get_compositor_private())
-                this._place(window, true);
-            this._queueDesktopSync();
-        });
-    }
-
-    _place(window, follow) {
-        if (!this._eligible(window) || this._windows.has(window))
-            return;
-        const wm = global.workspace_manager;
-        const workspace = window.get_workspace();
-        if (!workspace)
-            return;
-        const origin = workspace.index();
-        const occupied = this._occupied(window);
-        let target = nearestEmpty(origin, occupied, wm.n_workspaces);
-        if (target < 0 && wm.n_workspaces < MAX_CELLS) {
-            this._setCount(wm.n_workspaces + COLUMNS);
-            target = nearestEmpty(origin, occupied, wm.n_workspaces);
-        }
-        if (target < 0) {
-            Main.notify('Notchboard is full', 'All 36 cells are occupied. Close a window to free a cell.');
-            return;
-        }
-        this._windows.set(window, {workspace, maximized: window.get_maximize_flags(),
-            rect: window.get_frame_rect()});
-        const id = window.connect('unmanaged', () => {
-            window.disconnect(id);
-            this._signals = this._signals.filter(([object, signal]) => object !== window || signal !== id);
-            this._windows.delete(window);
-            this._pending.delete(window);
-            this._later(0, () => {
-                if (this._map) this._showMap();
-                this._desktop?.sync();
-            });
-        });
-        this._signals.push([window, id]);
-        const workspaceId = window.connect('workspace-changed', () => this._queueDesktopSync());
-        this._signals.push([window, workspaceId]);
-        const unmanagedId = window.connect('unmanaged', () => {
-            window.disconnect(workspaceId);
-            window.disconnect(unmanagedId);
-            this._signals = this._signals.filter(([object]) => object !== window);
-        });
-        this._signals.push([window, unmanagedId]);
-        window.change_workspace(wm.get_workspace_by_index(target));
-        if (window.can_maximize() && !window.is_fullscreen())
-            window.maximize();
-        const highest = Math.max(target, ...this._occupied());
-        this._setCount(capacity(highest, wm.n_workspaces));
-        if (follow) {
-            window.get_workspace().activate_with_focus(window, global.get_current_time());
-            this._showMap();
-        }
-        this._queueDesktopSync();
-    }
-
-    _navigate(direction, move = false) {
-        this._restoreSuperChord();
-        const wm = global.workspace_manager;
-        const current = wm.get_active_workspace_index();
-        const target = neighbor(current, direction, wm.n_workspaces);
-        this._showMap();
-        if (target === current) {
-            this._nudge(direction);
-            return;
-        }
-        const destination = wm.get_workspace_by_index(target);
-        if (move) {
-            let window = global.display.focus_window;
-            while (window?.get_transient_for())
-                window = window.get_transient_for();
-            if (!this._eligible(window) || window.get_workspace()?.index() !== current)
-                window = wm.get_active_workspace().list_windows().find(w => this._eligible(w));
-            if (!this._eligible(window) || this._occupied(window).has(target)) {
-                this._nudge(direction);
-                return;
-            }
-            window.change_workspace(destination);
-            window.get_workspace().activate_with_focus(window, global.get_current_time());
-            this._setCount(capacity(Math.max(...this._occupied()), wm.n_workspaces));
-        } else {
-            const window = destination.list_windows().find(w => this._eligible(w));
-            if (window)
-                destination.activate_with_focus(window, global.get_current_time());
-            else
-                destination.activate(global.get_current_time());
-        }
-        this._showMap();
-    }
-
-    _duration() {
-        return new Gio.Settings({schema_id: 'org.gnome.desktop.interface'})
-            .get_boolean('enable-animations') ? this._settings.get_int('animation-ms') : 0;
-    }
-
-    _finishSlide(complete = true) {
-        if (!this._slide)
-            return;
-        const slide = this._slide;
-        this._slide = null;
-        this._cancel(slide.timeout);
-        for (const actor of slide.actors)
-            actor.destroy();
-        global.compositor.enable_unredirect();
-        global.stage.queue_redraw();
-        if (complete)
-            slide.done();
-    }
-
-    _animateSwitch(from, to, done) {
-        // Settle an interrupted transition immediately; never queue key presses.
-        this._finishSlide();
-        const duration = this._duration();
-        if (!duration || this._resetting || Main.overview.visible) {
-            done();
-            return;
-        }
-        const wm = global.workspace_manager;
-        const dx = Math.sign(to % COLUMNS - from % COLUMNS);
-        const dy = Math.sign(Math.floor(to / COLUMNS) - Math.floor(from / COLUMNS));
-        const slide = this._slide = {actors: [], done};
-        const {EASE_IN_OUT_CUBIC, EASE_OUT_QUAD, EASE_IN_OUT_QUAD} = Clutter.AnimationMode;
-        // Each step of a chained ease, unless the slide was settled meanwhile.
-        const then = step => () => { if (this._slide === slide) step(); };
-        global.compositor.disable_unredirect();
-        try {
-            for (const monitor of Main.layoutManager.monitors) {
-                const container = new Clutter.Actor({x: monitor.x, y: monitor.y,
-                    width: monitor.width, height: monitor.height, clip_to_allocation: true});
-                slide.actors.push(container);
-                Main.uiGroup.insert_child_above(container, this._desktop?.launcher ?? global.window_group);
-                // Screens move like cards: they pull back a little, travel along
-                // a strip over a dimmed wallpaper, and settle back to full size.
-                const shade = new St.Widget({style: 'background-color: #000000;', opacity: 0,
-                    width: monitor.width, height: monitor.height});
-                const zoom = new Clutter.Actor({width: monitor.width, height: monitor.height,
-                    pivot_point: new Graphene.Point({x: 0.5, y: 0.5})});
-                const strip = new Clutter.Actor();
-                container.add_child(shade);
-                container.add_child(zoom);
-                zoom.add_child(strip);
-                const old = new WorkspaceGroup(wm.get_workspace_by_index(from), monitor, null);
-                const next = new WorkspaceGroup(wm.get_workspace_by_index(to), monitor, null);
-                strip.add_child(old);
-                strip.add_child(next);
-                const x = dx * (monitor.width + 48);
-                const y = dy * (monitor.height + 48);
-                next.set_position(x, y);
-                strip.ease({translation_x: -x, translation_y: -y, duration, mode: EASE_IN_OUT_CUBIC});
-                zoom.ease({scale_x: 0.92, scale_y: 0.92, duration: duration / 2, mode: EASE_OUT_QUAD,
-                    onComplete: then(() => zoom.ease({scale_x: 1, scale_y: 1,
-                        duration: duration / 2, mode: EASE_IN_OUT_QUAD}))});
-                shade.ease({opacity: 90, duration: duration / 2, mode: EASE_OUT_QUAD,
-                    onComplete: then(() => shade.ease({opacity: 0,
-                        duration: duration / 2, mode: EASE_IN_OUT_QUAD}))});
-            }
-            slide.timeout = this._later(duration + 20, () => this._finishSlide());
-        } catch (error) {
-            this._finishSlide();
-            console.error(`[Notchboard] slide: ${error.stack ?? error}`);
-        }
-    }
-
-    _enableDiagnostics() {
-        this._diagnostics = Gio.DBusExportedObject.wrapJSObject(`<node>
-          <interface name="dev.kanterlabs.Notchboard.Diagnostics">
-            <method name="Inspect"><arg type="s" direction="out"/></method>
-          </interface></node>`, {Inspect: () => JSON.stringify(this._inspectToggle())});
-        this._diagnostics.export(Gio.DBus.session, '/dev/kanterlabs/Notchboard/Diagnostics');
-    }
-
-    _inspectToggle() {
-        const focus = global.display.focus_window;
-        return {
-            mode: Main.actionMode, normalMode: Shell.ActionMode.NORMAL,
-            held: !!this._superHeld, modifiers: global.get_pointer()[2],
-            compositing: !!this._overlayCompositing,
-            map: !!this._map, pinned: !!this._mapPinned, mapVisible: this._map?.is_mapped() ?? false,
-            actor: this._map ? {
-                opacity: this._map.opacity, paintOpacity: this._map.get_paint_opacity(),
-                position: this._map.get_transformed_position(), size: this._map.get_transformed_size(),
-                parentOpacity: this._map.get_parent()?.opacity,
-                transition: !!this._map.get_transition('opacity'),
-                clip: this._map.get_parent()?.clip_to_allocation,
-                stack: Main.uiGroup.get_children().indexOf(this._map),
-                topWindowsStack: Main.uiGroup.get_children().indexOf(global.top_window_group),
-            } : null,
-            notch: this._desktop?.notch.is_mapped() ?? false,
-            power: this._desktop?.power ? {
-                mapped: this._desktop.power.notch.is_mapped(),
-                position: this._desktop.power.notch.get_transformed_position(),
-                battery: this._desktop.power.notch.contains(this._desktop.battery.track),
-                airpods: this._desktop.power.notch.contains(this._desktop.airpods.button),
-            } : null,
-            fullscreen: focus?.is_fullscreen() ?? false,
-            app: focus ? Shell.WindowTracker.get_default().get_window_app(focus)?.get_id() : null,
-            overview: Main.overview.visible, locked: Main.sessionMode.isLocked,
-            actions: [...this._superActions],
-            resolvedLeft: global.display.get_keybinding_action(133, 0),
-            resolvedRight: global.display.get_keybinding_action(134, 0),
-            active: global.workspace_manager.get_active_workspace_index(),
-            launcher: this._desktop?.launcher?.visible ?? false,
-            airpods: this._desktop?.airpods ? {connected: this._desktop.airpods.connected,
-                shown: this._desktop.airpods.button.visible, label: this._desktop.airpods._label.text,
-                broadcast: this._desktop.airpods._broadcast} : null,
-            switching: {shell: !!Main.wm._switchInProgress, slide: !!this._slide,
-                native: !!Main.wm._workspaceAnimation._switchData},
-            occupied: [...this._occupied()],
-            windows: global.get_window_actors().map(({meta_window: w}) => ({
-                app: Shell.WindowTracker.get_default().get_window_app(w)?.get_id() ?? null,
-                workspace: w.get_workspace()?.index() ?? null, type: w.get_window_type(),
-                eligible: this._eligible(w), placed: this._windows.has(w), all: w.is_on_all_workspaces(),
-                skip: w.is_skip_taskbar(), minimized: w.minimized, transient: !!w.get_transient_for(),
-                shown: w.get_compositor_private()?.visible ?? false,
-            })),
-        };
-    }
-
     _syncOverlayCompositing() {
         const visible = !this._stopping && !Main.sessionMode.isLocked &&
             !!(this._map || this._desktop?.notch.visible || this._desktop?.power?.notch.visible ||
-            this._desktop?.launcher?.visible);
+            this._desktop?.launcher?.visible || this._desktop?.spotlight?.visible);
         if (visible === this._overlayCompositing)
             return;
         this._overlayCompositing = visible;
@@ -620,311 +304,6 @@ export default class Notchboard extends Extension {
         global.stage.queue_redraw();
     }
 
-    _watchSuperRelease() {
-        // Modifier releases can also go straight to Wayland clients. Watch
-        // compositor modifier state only while Super is down; no idle polling.
-        this._later(16, () => {
-            if (!(global.get_pointer()[2] & Clutter.ModifierType.MOD4_MASK))
-                this._superHeld = false;
-            if (this._superHeld)
-                this._watchSuperRelease();
-        });
-    }
-
-    _restoreSuperChord() {
-        if (!this._superHeld)
-            return;
-        // A chord is not a standalone toggle. Retain the pin state from
-        // before Super was pressed; navigation will show its normal preview.
-        const wasPinned = this._superWasPinned;
-        if (!wasPinned && this._mapPinned)
-            this._hideMap(true);
-        this._mapPinned = wasPinned;
-        if (wasPinned && !this._map)
-            this._showMap();
-    }
-
-    // Super shows the map only while held; releasing it hides the map again,
-    // including one pinned by the notch button (a chord keeps that pin).
-    _peekGrid() {
-        this._mapPinned = false;
-        this._showMap();
-    }
-
-    toggleGrid() {
-        if (this._map && this._mapPinned) {
-            this._hideMap();
-        } else {
-            this._mapPinned = true;
-            this._showMap();
-        }
-    }
-
-    _hideMap(immediate = false) {
-        this._mapPinned = false;
-        this._cancel(this._mapTimer);
-        this._mapTimer = 0;
-        this._mapBackdrop?.destroy();
-        this._mapBackdrop = null;
-        if (!this._map)
-            return;
-        const actor = this._map;
-        this._map = null;
-        this._selection = null;
-        // Track fading actors so disable also removes them.
-        this._fading ??= new Set();
-        const destroy = () => { this._fading.delete(actor); actor.destroy(); };
-        if (immediate) {
-            destroy();
-        } else {
-            this._fading.add(actor);
-            // Contents fade first, then the empty black shape folds back up
-            // into the notch it came from.
-            const duration = this._duration() ? 190 : 0;
-            for (const child of actor.get_children()) {
-                child.remove_all_transitions();
-                child.ease({opacity: 0, duration: duration / 2, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-            }
-            actor.remove_all_transitions();
-            actor.ease({scale_x: this._notchScale(actor.width), scale_y: 0.1, translation_y: -10,
-                duration, mode: Clutter.AnimationMode.EASE_IN_CUBIC, onComplete: destroy});
-            actor.ease({opacity: 0, duration, mode: Clutter.AnimationMode.EASE_IN_QUAD});
-        }
-    }
-
-    // Horizontal scale at which a map of this width matches the notch.
-    _notchScale(width) {
-        const notch = this._desktop?.revealed && this._desktop.notch;
-        return notch?.visible ? Math.min(1, notch.width / width) : 0.3;
-    }
-
-    _showMap() {
-        if (this._stopping || Main.sessionMode.isLocked || Main.overview.visible || !Main.layoutManager.primaryMonitor)
-            return;
-        const wm = global.workspace_manager;
-        const active = wm.get_active_workspace_index();
-        const monitor = Main.layoutManager.primaryMonitor;
-        const totalRows = Math.ceil(wm.n_workspaces / COLUMNS);
-        const rows = Math.min(3, totalRows);
-        const firstRow = Math.min(Math.max(0, Math.floor(active / COLUMNS) - 1), totalRows - rows);
-        const signature = `${firstRow}:${rows}:${wm.n_workspaces}:${[...this._windows.keys()].map(w => `${w.get_stable_sequence()}@${w.get_workspace()?.index()}`).join(',')}`;
-        // A rebuild while navigating swaps contents in place, without regrowing.
-        const rebuild = !!this._map && this._mapSignature !== signature;
-        if (rebuild) {
-            const pinned = this._mapPinned;
-            this._hideMap(true);
-            this._mapPinned = pinned;
-        }
-        const tileW = Math.floor(Math.min(164, (monitor.width - 100) / COLUMNS));
-        const tileH = Math.round(tileW * 0.66);
-        const gap = 10;
-        const inset = 18;
-        if (!this._map) {
-            this._mapSignature = signature;
-            // Client clicks bypass stage capture on Wayland. Cover the desktop
-            // while the map is open, below the islands and other Shell controls.
-            this._mapBackdrop = new St.Widget({reactive: true,
-                width: global.stage.width, height: global.stage.height});
-            Main.layoutManager.addTopChrome(this._mapBackdrop,
-                {affectsInputRegion: true, trackFullscreen: false});
-            Main.uiGroup.set_child_above_sibling(this._mapBackdrop, global.top_window_group);
-            const width = inset * 2 + tileW * COLUMNS + gap * (COLUMNS - 1);
-            const height = inset * 2 + 32 + rows * tileH + gap * (rows - 1) + 28;
-            // Hung beneath the notch and grown out of it, so the map reads as
-            // the large form of the notch's grid dots.
-            const grow = !rebuild && this._duration();
-            this._map = new St.Widget({style_class: 'notchboard-map', reactive: true,
-                width, height, pivot_point: new Graphene.Point({x: 0.5, y: 0})});
-            const map = this._map;
-            this._syncOverlayCompositing();
-            // Keep navigation above fullscreen windows and application popups.
-            // Session-mode changes still explicitly hide it when locked.
-            Main.layoutManager.addTopChrome(map, {affectsInputRegion: true, trackFullscreen: false});
-            map.set_position(Math.round(monitor.x + (monitor.width - width) / 2),
-                this._desktop?.mapAnchor() ?? monitor.y + 16);
-            const heading = new St.Label({style_class: 'notchboard-heading',
-                text: `NOTCHBOARD   ·   ${wm.n_workspaces} spaces`});
-            map.add_child(heading);
-            heading.set_position(inset, inset);
-            const tiles = [];
-            for (let i = firstRow * COLUMNS; i < (firstRow + rows) * COLUMNS; i++) {
-                const workspace = wm.get_workspace_by_index(i);
-                const window = workspace.list_windows().find(w => this._eligible(w));
-                const tile = new St.Button({style_class: 'notchboard-cell',
-                    accessible_name: `Row ${Math.floor(i / COLUMNS) + 1}, column ${i % COLUMNS + 1}: ${window?.get_title() ?? 'Empty'}`,
-                    width: tileW, height: tileH});
-                tile.set_position(inset + (i % COLUMNS) * (tileW + gap),
-                    inset + 32 + (Math.floor(i / COLUMNS) - firstRow) * (tileH + gap));
-                map.add_child(tile);
-                tiles.push([tile, i]);
-                const contents = new St.Widget({width: tileW, height: tileH, clip_to_allocation: true});
-                tile.set_child(contents);
-                if (window) {
-                    const actor = window.get_compositor_private();
-                    if (actor && actor.width > 0 && actor.height > 0) {
-                        const clone = new Clutter.Clone({source: actor});
-                        const scale = Math.min((tileW - 10) / actor.width, (tileH - 32) / actor.height);
-                        clone.set_scale(scale, scale);
-                        clone.set_position((tileW - actor.width * scale) / 2, 5);
-                        contents.add_child(clone);
-                    }
-                    const app = Shell.WindowTracker.get_default().get_window_app(window);
-                    if (app) {
-                        const icon = app.create_icon_texture(16);
-                        contents.add_child(icon);
-                        icon.set_position(8, tileH - 25);
-                    }
-                }
-                const label = new St.Label({style_class: window ? 'notchboard-title' : 'notchboard-empty',
-                    text: window?.get_title() ?? 'Empty', width: tileW - 38});
-                contents.add_child(label);
-                label.set_position(window ? 30 : 10, tileH - 25);
-                tile.connect('clicked', () => {
-                    workspace.activate(global.get_current_time());
-                    if (this._mapPinned)
-                        this._showMap();
-                    else
-                        this._hideMap(true);
-                });
-            }
-            this._selection = new St.Widget({style_class: 'notchboard-selection',
-                reactive: false, width: tileW, height: tileH});
-            map.add_child(this._selection);
-            const hint = new St.Label({style_class: 'notchboard-hint',
-                text: 'Super + ↑ ↓ ← →   ·   Shift carries the window'});
-            map.add_child(hint);
-            hint.set_position(inset, height - inset - 15);
-            if (grow)
-                this._growMap(map, tiles, [heading, hint], active);
-            // The map shows the position, so the notch drawer stays shut.
-            this._desktop?._syncIsland();
-            map.queue_redraw();
-        }
-        const x = inset + active % COLUMNS * (tileW + gap);
-        const y = inset + 32 + (Math.floor(active / COLUMNS) - firstRow) * (tileH + gap);
-        if (!this._selection.positioned) {
-            this._selection.set_position(x, y);
-            this._selection.positioned = true;
-        } else {
-            this._selection.ease({x, y, duration: this._duration() ? 260 : 0,
-                mode: Clutter.AnimationMode.EASE_OUT_BACK});
-        }
-        this._cancel(this._mapTimer);
-        this._mapShownAt = GLib.get_monotonic_time();
-        this._checkMapHeld();
-    }
-
-    // The notch stretches into the map like a Dynamic Island, then the cells
-    // pop in, rippling out from the active one. Only geometry overshoots:
-    // opacity is a byte, and an overshooting curve wraps it and flashes.
-    _growMap(map, tiles, labels, active) {
-        const {EASE_OUT_BACK, EASE_OUT_QUAD} = Clutter.AnimationMode;
-        map.set({scale_x: this._notchScale(map.width), scale_y: 0.1, translation_y: -10, opacity: 0});
-        map.ease({scale_x: 1, scale_y: 1, translation_y: 0, duration: 340, mode: EASE_OUT_BACK});
-        map.ease({opacity: 255, duration: 90, mode: EASE_OUT_QUAD});
-        for (const [tile, index] of tiles) {
-            const distance = Math.abs(Math.floor(index / COLUMNS) - Math.floor(active / COLUMNS)) +
-                Math.abs(index % COLUMNS - active % COLUMNS);
-            const delay = 120 + distance * 40;
-            tile.set({pivot_point: new Graphene.Point({x: 0.5, y: 0.5}), scale_x: 0.8, scale_y: 0.8, opacity: 0});
-            tile.ease({scale_x: 1, scale_y: 1, delay, duration: 300, mode: EASE_OUT_BACK});
-            tile.ease({opacity: 255, delay, duration: 160, mode: EASE_OUT_QUAD});
-        }
-        // The ring lands on the active cell just after it appears.
-        const ring = this._selection;
-        ring.set({pivot_point: new Graphene.Point({x: 0.5, y: 0.5}), scale_x: 1.2, scale_y: 1.2, opacity: 0});
-        ring.ease({scale_x: 1, scale_y: 1, delay: 180, duration: 320, mode: EASE_OUT_BACK});
-        ring.ease({opacity: 255, delay: 180, duration: 140, mode: EASE_OUT_QUAD});
-        for (const label of labels) {
-            label.opacity = 0;
-            label.ease({opacity: 255, delay: 160, duration: 200, mode: EASE_OUT_QUAD});
-        }
-    }
-
-    _checkMapHeld() {
-        this._mapTimer = this._later(80, () => {
-            const [, , modifiers] = global.get_pointer();
-            const age = (GLib.get_monotonic_time() - this._mapShownAt) / 1000;
-            if (this._map && (this._mapPinned || (modifiers & Clutter.ModifierType.MOD4_MASK) || age < 250))
-                this._checkMapHeld();
-            else
-                this._hideMap();
-        });
-    }
-
-    _nudge(direction) {
-        if (!this._map || !this._duration())
-            return;
-        const horizontal = direction === 'left' || direction === 'right';
-        const distance = direction === 'left' || direction === 'up' ? -7 : 7;
-        const actor = this._map;
-        actor.ease({translation_x: horizontal ? distance : 0,
-            translation_y: horizontal ? 0 : distance, duration: 65,
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => actor.ease({translation_x: 0, translation_y: 0,
-                duration: 100, mode: Clutter.AnimationMode.EASE_OUT_CUBIC})});
-    }
-
-    closeCurrentSpace() {
-        const workspace = global.workspace_manager.get_active_workspace();
-        // Close windows, never quit their application: another window from the
-        // same app may belong to a different cell. Native close requests retain
-        // save/cancel prompts; the launcher appears only once the cell is empty.
-        const windows = workspace.list_windows().filter(window =>
-            this._eligible(window) && window.get_workspace() === workspace);
-        this._hideMap(true);
-        for (const window of windows) {
-            if (window.can_close())
-                window.delete(global.get_current_time());
-        }
-        this._queueDesktopSync();
-        if (!windows.length) {
-            this._desktop?.sync();
-            this._desktop?.search?.set_text('');
-            this._desktop?.search?.grab_key_focus();
-        }
-    }
-
-    resetGrid() {
-        // Repack, never close applications. Move before removing empty workspaces.
-        this._hideMap(true);
-        this._finishSlide();
-        const wm = global.workspace_manager;
-        const windows = global.get_window_actors().map(actor => actor.meta_window)
-            .filter(window => this._eligible(window))
-            .sort((a, b) => a.get_workspace().index() - b.get_workspace().index() ||
-                a.get_stable_sequence() - b.get_stable_sequence()).slice(0, MAX_CELLS);
-        this._resetting = true;
-        try {
-            for (const [index, window] of windows.entries())
-                window.change_workspace(wm.get_workspace_by_index(index));
-            const first = wm.get_workspace_by_index(0);
-            if (windows.length)
-                first.activate_with_focus(windows[0], global.get_current_time());
-            else
-                first.activate(global.get_current_time());
-            const count = capacity(windows.length - 1);
-            this._setCount(count);
-            while (wm.n_workspaces > count)
-                wm.remove_workspace(wm.get_workspace_by_index(wm.n_workspaces - 1), global.get_current_time());
-        } finally {
-            this._resetting = false;
-        }
-        this._desktop?.sync();
-        Main.notify('Grid reset', `${windows.length} windows packed together. Your apps are still open.`);
-    }
-
-    captureReloadState() {
-        return {
-            count: global.workspace_manager.n_workspaces,
-            active: global.workspace_manager.get_active_workspace_index(),
-            focused: global.display.focus_window,
-            pinned: !!this._mapPinned,
-            windows: new Map([...this._windows].map(([window, original]) => [window, {
-                cell: window.get_workspace().index(), original, fullscreen: window.is_fullscreen(),
-            }])),
-        };
-    }
 
     disable() {
         this._stopping = true;
@@ -933,7 +312,9 @@ export default class Notchboard extends Extension {
         this._diagnostics = null;
         this._readyResolve?.(false);
         this._readyResolve = null;
-        this._superHeld = false;
+        this._superHeld = this._superTap = false;
+        this._superHold = 0;
+        this._idle = null;
         this._desktop?.destroy();
         this._desktop = null;
         for (const name of this._bindings ?? [])
@@ -993,3 +374,5 @@ export default class Notchboard extends Extension {
     }
 }
 
+// Grouped implementations, kept on the class so hot reloads swap them together.
+Object.assign(Notchboard.prototype, gridWindows, gridSlide, gridDiagnostics, gridMap, gridSuper);

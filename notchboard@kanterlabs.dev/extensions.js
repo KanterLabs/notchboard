@@ -5,6 +5,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ExtensionClient, guard} from './extensionClient.js';
 import {isExtensionId, parseManifest} from './extensionState.js';
 import {LiveCard} from './extensionWidgets.js';
+import {iconOr} from './widgets.js';
 
 const MANIFEST_DEBOUNCE_MS = 300;
 
@@ -138,6 +139,7 @@ export class ExtensionHost {
         this.placeChips('notch');
         this.placeChips('corner');
         this.chipsChanged();
+        this.actionsChanged();
     }
 
     slot(where) {
@@ -174,6 +176,7 @@ export class ExtensionHost {
             desktop.airpods.menu.close();
             desktop.power.menu.close();
             desktop._ai?.indicator.menu?.close();
+            desktop.aiUsage?.menu.close();
         }
     }
 
@@ -186,7 +189,7 @@ export class ExtensionHost {
         if (this._destroyed || desktop._destroyed)
             return;
         desktop._syncIsland();
-        desktop.power._queueConceal();
+        desktop.power.queueConceal();
         desktop._queueConceal();
     }
 
@@ -221,6 +224,33 @@ export class ExtensionHost {
             this.card.close('replaced', true);
         this.card.show(client, offer);
         client.event('notchboard.offer', {id: offer.id, result: 'shown'});
+    }
+
+    // Search lists actions while open; a change refreshes what it shows.
+    actionsChanged() {
+        if (this._destroyed || this._desktop._destroyed)
+            return;
+        this._desktop.spotlight?.refreshLocal?.();
+    }
+
+    searchActions() {
+        return this.clients.filter(client => client.owner && client.state).flatMap(client =>
+            client.state.actions.map(action => ({
+                key: `extension:${client.id}:${action.id}`, name: action.name, keywords: action.keywords,
+                about: action.about ?? client.manifest.name, icon: iconOr(action.icon, 'application-x-addon-symbolic'),
+                can: true, run: () => this.runAction(client.id, action.id),
+            })));
+    }
+
+    runAction(clientId, actionId) {
+        const client = this.client(clientId);
+        if (this._destroyed || !client?.owner || !client.state)
+            return false;
+        const action = client.state.actions.find(candidate => candidate.id === actionId);
+        if (!action)
+            return false;
+        client.activate(action.id, null, action.uri);
+        return true;
     }
 
     destroy() {

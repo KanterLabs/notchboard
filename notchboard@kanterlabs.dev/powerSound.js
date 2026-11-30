@@ -69,6 +69,8 @@ export const powerSound = {
         this._syncing = false;
         this._soundLabel.visible = this._output.row.visible || this._input.row.visible;
         this._paintLevel();
+        if (this.expanded)
+            this._syncGlance();
     },
 
     _paintLevel() {
@@ -159,13 +161,22 @@ export const powerSound = {
         if (this._destroyed || !this.revealed || !this.notch.visible || this.menu.isOpen || Main.sessionMode.isLocked)
             return false;
         this._render();
+        // The glance already shows the level.
+        if (this.expanded)
+            return true;
+        // The level takes over from a charge on screen.
+        if (this._chargeId)
+            GLib.source_remove(this._chargeId);
+        this._chargeId = 0;
         if (!this._level.visible)
-            this._morph(true);
+            this._morph('level');
         if (this._levelId)
             GLib.source_remove(this._levelId);
         this._levelId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PEEK_MS, () => {
             this._levelId = 0;
-            this._morph(false);
+            this._morph('compact');
+            // Tucks away an island that a charge brought out of hiding.
+            this.queueConceal();
             return GLib.SOURCE_REMOVE;
         });
         return true;

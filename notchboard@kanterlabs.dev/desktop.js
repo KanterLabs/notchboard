@@ -1,5 +1,4 @@
 import Clutter from 'gi://Clutter';
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
@@ -9,9 +8,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import {COLUMNS, cellName} from './grid.js';
 import {AirPodsIndicator} from './airpods.js';
-import {BatteryLine} from './battery.js';
+import {Battery} from './battery.js';
 import {PowerIsland} from './power.js';
 import {ExtensionHost} from './extensions.js';
+import {Spotlight} from './spotlight.js';
 import {desktopLauncher} from './desktopLauncher.js';
 import {desktopNotch} from './desktopNotch.js';
 import {desktopChrome} from './desktopChrome.js';
@@ -35,8 +35,9 @@ export class GridDesktop {
         this._favorites = AppFavorites.getAppFavorites();
         this._buildNotch();
         this.airpods = new AirPodsIndicator(this);
-        this.battery = new BatteryLine(this);
+        this.battery = new Battery(this);
         this.power = new PowerIsland(this);
+        this.spotlight = new Spotlight(this);
         this.extensions = new ExtensionHost(this);
         this._connect(owner._settings, 'changed::hosted-indicator', () => {
             this._restoreAi();
@@ -98,6 +99,8 @@ export class GridDesktop {
         this._syncReveal();
         if (Main.sessionMode.isLocked) {
             this.bell.menu.close();
+            this.calendar.menu.close();
+            this.aiUsage.menu.close();
             this.airpods.menu.close();
             this.power.menu.close();
             this.extensions?.closePanels();
@@ -147,7 +150,9 @@ export class GridDesktop {
             this.launcher.translation_y = 10;
             this.launcher.ease({translation_y: 0, duration: this.owner._duration(),
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
-            this.search.grab_key_focus();
+            // Open search keeps the keyboard.
+            if (!this.spotlight.visible)
+                this.search.grab_key_focus();
         }
     }
 
@@ -171,12 +176,15 @@ export class GridDesktop {
         this._edge.destroy();
         this._ears.destroy();
         this._destroyLauncher();
+        this.spotlight.destroy();
         this.extensions?.destroy();
         this.extensions = null;
         this.battery.destroy();
         this.airpods.destroy();
         this.power.destroy();
         this.bell.destroy();
+        this.calendar.destroy();
+        this.aiUsage.destroy();
         this.codePrompt.destroy();
         this.notch.destroy();
         this._wallClock = this._clockSettings = null;

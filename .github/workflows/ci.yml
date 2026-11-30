@@ -29,12 +29,22 @@ jobs:
         run: shellcheck -S warning scripts/install.sh tests/shell.sh
 
   headless-shell:
-    # Real gnome-shell 49 in a headless Wayland session, with real GTK windows,
-    # input, notifications, a fake EarPort service and hot reloads.
+    # Real gnome-shell 49 and 50 in a headless Wayland session, with real GTK
+    # windows, input, notifications, a fake EarPort service and hot reloads.
+    # GNOME 49 keeps the original check name.
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: headless-shell
+            fedora: 43
+          - check: headless-shell (GNOME 50)
+            fedora: 44
     runs-on: homelab
     timeout-minutes: 25
     container:
-      image: registry.fedoraproject.org/fedora:43
+      image: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
     steps:
       - name: Install gnome-shell
         run: |
@@ -58,6 +68,6 @@ jobs:
         if: failure()
         continue-on-error: true
         with:
-          name: shell-screenshots
+          name: shell-screenshots-fedora-${{ matrix.fedora }}
           path: /tmp/notchboard-shell.*/
           retention-days: 3

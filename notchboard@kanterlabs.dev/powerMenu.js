@@ -4,7 +4,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import * as Slider from 'resource:///org/gnome/shell/ui/slider.js';
+import {sliderRow, tile} from './widgets.js';
 
 function uptime() {
     try {
@@ -64,7 +64,11 @@ export const powerMenu = {
         this._buildConfirm();
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
+                this.setExpanded(false);
+                this._endCharge();
                 this.button.add_style_pseudo_class('checked');
+                this._desktop.extensions?.closePanels();
+                this._desktop.extensions?.card.close('dismissed');
             } else {
                 this.button.remove_style_pseudo_class('checked');
                 // Dismissing the island answers gnome-session like Cancel.
@@ -72,7 +76,7 @@ export const powerMenu = {
                     this._answer(null);
                 this._showView(false);
             }
-            this._queueConceal();
+            this.queueConceal();
         });
     },
 
@@ -133,8 +137,10 @@ export const powerMenu = {
             this._mediaPrev.opacity = player.canGoPrevious ? 255 : 90;
             this._mediaNext.opacity = player.canGoNext ? 255 : 90;
         }
-        if (was !== playing && !this._level.visible)
+        if (was !== playing && this._compact.visible)
             this._resize();
+        if (this.expanded)
+            this._refitGlance();
     },
 
     // Ease the pill between widths when its contents change.
@@ -152,38 +158,16 @@ export const powerMenu = {
     },
 
     _slider(name) {
-        const row = new St.BoxLayout({style_class: 'notchboard-power-row'});
-        const holder = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
-        const slider = new Slider.Slider(0);
-        slider.add_style_class_name('notchboard-power-slider');
-        slider.accessible_name = name;
-        slider.x_expand = true;
-        const icon = new St.Icon({style_class: 'notchboard-power-slider-icon', x_align: Clutter.ActorAlign.START,
-            y_align: Clutter.ActorAlign.CENTER, reactive: false});
-        holder.add_child(slider);
-        holder.add_child(icon);
-        row.add_child(holder);
-        const value = new St.Label({style_class: 'notchboard-power-pct', y_align: Clutter.ActorAlign.CENTER});
-        row.add_child(value);
-        const entry = {row, slider, icon, value, stream: null};
-        slider.connect('notify::value', () => {
+        const entry = {...sliderRow(name), stream: null};
+        entry.slider.connect('notify::value', () => {
             if (!this._syncing && entry.stream)
-                this._setVolume(entry.stream, slider.value);
+                this._setVolume(entry.stream, entry.slider.value);
         });
         return entry;
     },
 
     _tile(label, iconName, action, extra = '') {
-        const tile = new St.Button({style_class: `notchboard-power-tile ${extra}`, can_focus: true,
-            x_expand: true, accessible_name: label});
-        const box = new St.BoxLayout({vertical: true, x_align: Clutter.ActorAlign.CENTER});
-        box.add_child(new St.Bin({style_class: 'notchboard-power-disc', x_align: Clutter.ActorAlign.CENTER,
-            child: new St.Icon({icon_name: iconName, icon_size: 16})}));
-        box.add_child(new St.Label({text: label, style_class: 'notchboard-power-tile-label',
-            x_align: Clutter.ActorAlign.CENTER}));
-        tile.set_child(box);
-        tile.connect('clicked', action);
-        return tile;
+        return tile(label, iconName, action, extra);
     },
 
     toggle() {

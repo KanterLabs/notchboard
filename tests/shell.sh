@@ -44,6 +44,8 @@ export NOTCHBOARD_TEST_DIR="$test_dir"
 export NOTCHBOARD_TEST_CLIENT="$repo_dir/tests/client.js"
 export XDG_DATA_HOME="$test_dir/data" XDG_CONFIG_HOME="$test_dir/config" XDG_RUNTIME_DIR="$test_dir/runtime"
 export XDG_CACHE_HOME="$test_dir/cache" GSETTINGS_BACKEND=keyfile GTK_A11Y=none GSK_RENDERER=cairo
+# Built-in AI usage reads these sign-ins; empty folders keep the suite offline.
+export CLAUDE_CONFIG_DIR="$test_dir/claude" CODEX_HOME="$test_dir/codex"
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 echo "Isolated test artifacts: $test_dir"
 dbus-run-session -- bash -c '
@@ -57,10 +59,15 @@ dbus-run-session -- bash -c '
         GSETTINGS_SCHEMA_DIR="$XDG_DATA_HOME/gnome-shell/extensions/dash-to-dock@micxgx.gmail.com/schemas" gsettings set org.gnome.shell.extensions.dash-to-dock dock-fixed true
     fi
     gsettings set org.gnome.shell welcome-dialog-last-shown-version "49.9"
+    # The fixture registers a panel indicator for the island to host.
+    GSETTINGS_SCHEMA_DIR="$XDG_DATA_HOME/gnome-shell/extensions/notchboard@kanterlabs.dev/schemas" gsettings set org.gnome.shell.extensions.notchboard hosted-indicator "ai-usage@laptopconfig"
     # Keep idle/lock transitions out of this bounded UI interaction test.
     gsettings set org.gnome.desktop.session idle-delay 0
     gsettings set org.gnome.desktop.screensaver lock-enabled false
     gsettings set org.gnome.mutter dynamic-workspaces true
+    # Search asks the installed search providers, which would start the real
+    # Files, Firefox and others inside this session. The suite brings its own.
+    gsettings set org.gnome.desktop.search-providers disable-external true
     if [[ $NOTCHBOARD_TEST_SCALE != 1 ]]; then
         for key in picture-uri picture-uri-dark; do gsettings set org.gnome.desktop.background $key ""; done
         gsettings set org.gnome.desktop.background picture-options none
